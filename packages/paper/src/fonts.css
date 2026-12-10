@@ -1,0 +1,13 @@
+@import '@fontsource/ultra/400.css';
+@import '@fontsource/unifrakturmaguntia/400.css';
+@import '@fontsource/im-fell-english/400.css';
+@import '@fontsource/im-fell-english/400-italic.css';
+@import '@fontsource/im-fell-english-sc/400.css';
+
+@font-face {
+  font-family: 'JenNA';
+  src: url('./fonts/jenna.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}

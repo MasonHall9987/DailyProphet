@@ -1,0 +1,54 @@
+.dp-host { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
+.dp-page {
+  position: absolute; left: 50%; top: 50%; transform-origin: center center; overflow: hidden;
+  color: #1b140c;
+}
+.dp-page, .dp-page * { box-sizing: border-box; }
+.dp-display { font-family: 'Ultra', 'Georgia', serif; }
+/* JenNA's capitals are ~1.3em tall (taller than its em box) and sit above its ascent,
+   so it needs extra line-height and top padding or the first line's tops are clipped. */
+.dp-page .dp-jenna { font-family: 'JenNA', 'Ultra', serif; line-height: 1.45; padding-top: 0.24em; box-sizing: border-box; }
+.dp-fell { font-family: 'IM Fell English', 'Georgia', serif; }
+.dp-black { font-family: 'UnifrakturMaguntia', serif; }
+
+.dp-fit { overflow: hidden; line-height: 1.05; text-wrap: balance; flex-shrink: 0; }
+
+.dp-frame { position: relative; overflow: hidden; background: #1b140c; }
+.dp-frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dp-frame-empty {
+  width: 100%; height: 100%; display: grid; place-items: center;
+  font-family: 'IM Fell English', serif; font-size: 40px; color: #d8c8a6;
+}
+.dp-sepia video { filter: sepia(0.85) contrast(1.05) brightness(0.95); }
+.dp-bw video { filter: grayscale(1) contrast(1.1); }
+
+/* ---------- Wanted Poster ---------- */
+.dp-wanted {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(80,50,15,0.45) 100%),
+    radial-gradient(circle at 20% 15%, rgba(120,80,30,0.18), transparent 30%),
+    radial-gradient(circle at 80% 80%, rgba(120,80,30,0.2), transparent 35%),
+    #cdb88f;
+}
+.dp-wanted-title {
+  position: absolute; left: 90px; right: 90px; top: 70px; height: 340px;
+  text-align: center; display: flex; align-items: center; justify-content: center;
+  letter-spacing: 0.02em;
+}
+.dp-wanted-photo {
+  position: absolute; left: 130px; right: 130px; top: 450px; height: 820px;
+  border: 22px solid #1b140c; box-shadow: 0 0 0 6px #cdb88f, 0 0 0 10px #1b140c;
+}
+.dp-wanted-plaque {
+  position: absolute; left: 130px; right: 130px; top: 1330px; height: 300px;
+  background: #1b140c; color: #e8dcc0; text-align: center; padding: 24px 30px;
+  display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center;
+}
+.dp-wanted-caution { height: 90px; width: 100%; }
+.dp-wanted-warning { height: 130px; width: 100%; }
+.dp-wanted-details {
+  position: absolute; left: 150px; right: 150px; top: 1660px; height: 130px; text-align: center;
+}
+.dp-wanted-footer {
+  position: absolute; left: 150px; right: 150px; top: 1815px; height: 60px; text-align: center; opacity: 0.85;
+}

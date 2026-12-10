@@ -1,0 +1,11 @@
+{
+  "name": "daily-prophet",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "pnpm --filter @dp/web dev",
+    "build": "pnpm --filter @dp/web build",
+    "test": "pnpm --filter @dp/paper test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
