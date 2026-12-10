@@ -5,3 +5,4 @@ dist
 apps/tablet/android
 apps/tablet/ios
 apps/tablet/.expo
+apps/tablet/modules/kiosk-server/android/src/main/assets/web

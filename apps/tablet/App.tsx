@@ -4,17 +4,19 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { KioskServer } from './modules/kiosk-server';
 
+const PORT = 8080;
 /**
- * Where the newspaper page comes from. In the final build the Kotlin server on the tablet
- * serves it at 127.0.0.1:8080; during development set EXPO_PUBLIC_DISPLAY_URL, e.g. to the
- * Vite server reached through `adb reverse tcp:5173 tcp:5173`.
+ * Where the newspaper page comes from. Normally the tablet's own server; for development
+ * set EXPO_PUBLIC_DISPLAY_URL, e.g. to the Vite server reached via `adb reverse`.
  */
-const DISPLAY_URL = process.env.EXPO_PUBLIC_DISPLAY_URL ?? 'http://127.0.0.1:8080/display.html';
+const DISPLAY_URL = process.env.EXPO_PUBLIC_DISPLAY_URL ?? `http://127.0.0.1:${PORT}/display`;
 const RETRY_MS = 3000;
 
 export default function App() {
   useKeepAwake();
+  const [serverUp, setServerUp] = useState(false);
   const [nonce, setNonce] = useState(0);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -28,7 +30,25 @@ export default function App() {
     };
   }, []);
 
-  /** Reload the page from scratch (server not up yet, page crashed, render process died). */
+  // Start the local server; if that fails (port busy right after a restart) keep trying.
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      KioskServer.start(PORT)
+        .then(() => live && setServerUp(true))
+        .catch(() => {
+          if (live) timer = setTimeout(start, RETRY_MS);
+        });
+    };
+    start();
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  /** Reload the page from scratch (page crashed, render process died, server not ready). */
   const reload = useCallback(() => {
     if (retry.current) clearTimeout(retry.current);
     retry.current = setTimeout(() => setNonce((n) => n + 1), RETRY_MS);
@@ -37,25 +57,27 @@ export default function App() {
   return (
     <View style={styles.root}>
       <StatusBar hidden />
-      <WebView
-        key={nonce}
-        source={{ uri: DISPLAY_URL }}
-        style={styles.web}
-        containerStyle={styles.web}
-        originWhitelist={['*']}
-        javaScriptEnabled
-        domStorageEnabled
-        mediaPlaybackRequiresUserGesture={false}
-        allowsInlineMediaPlayback
-        overScrollMode="never"
-        scrollEnabled={false}
-        setBuiltInZoomControls={false}
-        androidLayerType="hardware"
-        onError={reload}
-        onHttpError={reload}
-        onRenderProcessGone={reload}
-        onContentProcessDidTerminate={reload}
-      />
+      {serverUp ? (
+        <WebView
+          key={nonce}
+          source={{ uri: DISPLAY_URL }}
+          style={styles.web}
+          containerStyle={styles.web}
+          originWhitelist={['*']}
+          javaScriptEnabled
+          domStorageEnabled
+          mediaPlaybackRequiresUserGesture={false}
+          allowsInlineMediaPlayback
+          overScrollMode="never"
+          scrollEnabled={false}
+          setBuiltInZoomControls={false}
+          androidLayerType="hardware"
+          onError={reload}
+          onHttpError={reload}
+          onRenderProcessGone={reload}
+          onContentProcessDidTerminate={reload}
+        />
+      ) : null}
     </View>
   );
 }
