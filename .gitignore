@@ -2,3 +2,6 @@ node_modules
 dist
 .DS_Store
 *.log
+apps/tablet/android
+apps/tablet/ios
+apps/tablet/.expo
