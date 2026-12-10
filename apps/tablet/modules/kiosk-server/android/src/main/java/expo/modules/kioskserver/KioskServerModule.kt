@@ -24,6 +24,7 @@ private class AndroidAssetSource(private val context: Context) : AssetSource {
 
 class KioskServerModule : Module() {
   private var server: PaperServer? = null
+  private var uploads: UploadService? = null
 
   override fun definition() = ModuleDefinition {
     Name("KioskServer")
@@ -36,7 +37,9 @@ class KioskServerModule : Module() {
       val presets = File(dataDir, "presets")
       val buildId = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
       PresetInstaller.install(assets, presets, buildId)
-      val s = PaperServer(port, assets, presets, StateStore(File(dataDir, "state.json")))
+      val service = UploadService(File(dataDir, "uploads"), AndroidVideoProcessor(context))
+      val s = PaperServer(port, assets, presets, StateStore(File(dataDir, "state.json")), service)
+      uploads = service
       s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
       server = s
       s.listeningPort
@@ -44,7 +47,9 @@ class KioskServerModule : Module() {
 
     AsyncFunction("stop") {
       server?.stop()
+      uploads?.shutdown()
       server = null
+      uploads = null
     }
 
     Function("getLanUrl") { port: Int ->

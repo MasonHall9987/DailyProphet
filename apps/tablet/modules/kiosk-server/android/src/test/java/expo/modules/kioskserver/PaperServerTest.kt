@@ -6,6 +6,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -37,7 +38,7 @@ class PaperServerTest {
     File(presets, "clip-a.mp4").writeBytes(byteArrayOf(1, 2, 3))
     File(presets, "notes.txt").writeText("not a video")
     File(tmp.root, "secret.txt").writeText("top secret")
-    server = PaperServer(0, DirAssets(root), presets, StateStore(File(tmp.root, "data/state.json")))
+    server = PaperServer(0, DirAssets(root), presets, StateStore(File(tmp.root, "data/state.json")), UploadService(tmp.newFolder("uploads"), FakeProcessor()))
     server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
     base = "http://127.0.0.1:${server.listeningPort}"
   }
@@ -115,7 +116,7 @@ class PaperServerTest {
   @Test fun savedStateSurvivesARestart() {
     request("/api/state", "PUT", """{"a":1}""")
     server.stop()
-    val again = PaperServer(0, DirAssets(tmp.newFolder()), tmp.newFolder(), StateStore(File(tmp.root, "data/state.json")))
+    val again = PaperServer(0, DirAssets(tmp.newFolder()), tmp.newFolder(), StateStore(File(tmp.root, "data/state.json")), UploadService(tmp.newFolder(), FakeProcessor()))
     again.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
     try {
       val c = URL("http://127.0.0.1:${again.listeningPort}/api/state").openConnection() as HttpURLConnection
@@ -242,6 +243,26 @@ class PaperServerTest {
     } finally {
       reader.close()
       conn.disconnect()
+    }
+  }
+
+  /** Browsers always send Accept-Encoding: gzip; a gzipped event stream never delivers anything. */
+  @Test fun eventsStayUncompressedAndPromptWhenTheClientAcceptsGzip() {
+    request("/api/state", "PUT", """{"n":42}""")
+    Socket("127.0.0.1", server.listeningPort).use { s ->
+      s.soTimeout = 3000
+      s.getOutputStream().write(
+        ("GET /api/events HTTP/1.1\r\nHost: x\r\nAccept: text/event-stream\r\n" +
+          "Accept-Encoding: gzip, deflate, br\r\nConnection: keep-alive\r\n\r\n").toByteArray(),
+      )
+      val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+      val head = generateSequence { reader.readLine() }.takeWhile { it.isNotEmpty() }.toList()
+      assertFalse(head.joinToString("\n"), head.any { it.startsWith("Content-Encoding", ignoreCase = true) })
+      val first = generateSequence { reader.readLine() }.first { it.startsWith("data: ") }
+      assertEquals("""data: {"n":42}""", first)
+      request("/api/state", "PUT", """{"n":43}""")
+      val next = generateSequence { reader.readLine() }.first { it.startsWith("data: ") }
+      assertEquals("""data: {"n":43}""", next)
     }
   }
 

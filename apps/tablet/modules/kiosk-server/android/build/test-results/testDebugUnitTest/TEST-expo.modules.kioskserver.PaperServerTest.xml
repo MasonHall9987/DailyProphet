@@ -1,32 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="expo.modules.kioskserver.PaperServerTest" tests="24" skipped="0" failures="0" errors="0" timestamp="2026-12-10T23:19:47.840Z" hostname="macbook-pro-3.lan" time="0.47">
+<testsuite name="expo.modules.kioskserver.PaperServerTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-10T23:39:39.786Z" hostname="macbook-pro-3.lan" time="0.48">
   <properties/>
-  <testcase name="mediaServesTheWholeFileAndAdvertisesRanges" classname="expo.modules.kioskserver.PaperServerTest" time="0.043"/>
-  <testcase name="putRejectsNonObjects" classname="expo.modules.kioskserver.PaperServerTest" time="0.02"/>
-  <testcase name="nonGetOnPagesIsRejected" classname="expo.modules.kioskserver.PaperServerTest" time="0.018"/>
-  <testcase name="mediaHonoursARange" classname="expo.modules.kioskserver.PaperServerTest" time="0.021"/>
-  <testcase name="missingMediaIs404" classname="expo.modules.kioskserver.PaperServerTest" time="0.018"/>
-  <testcase name="rawSocketGetsAValidHttpResponse" classname="expo.modules.kioskserver.PaperServerTest" time="0.019"/>
-  <testcase name="stateIsNullBeforeTheFirstSave" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
-  <testcase name="libraryListsOnlyVideosSortedByName" classname="expo.modules.kioskserver.PaperServerTest" time="0.014"/>
+  <testcase name="mediaServesTheWholeFileAndAdvertisesRanges" classname="expo.modules.kioskserver.PaperServerTest" time="0.036"/>
+  <testcase name="putRejectsNonObjects" classname="expo.modules.kioskserver.PaperServerTest" time="0.019"/>
+  <testcase name="nonGetOnPagesIsRejected" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
+  <testcase name="mediaHonoursARange" classname="expo.modules.kioskserver.PaperServerTest" time="0.02"/>
+  <testcase name="missingMediaIs404" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
+  <testcase name="rawSocketGetsAValidHttpResponse" classname="expo.modules.kioskserver.PaperServerTest" time="0.021"/>
+  <testcase name="stateIsNullBeforeTheFirstSave" classname="expo.modules.kioskserver.PaperServerTest" time="0.016"/>
+  <testcase name="libraryListsOnlyVideosSortedByName" classname="expo.modules.kioskserver.PaperServerTest" time="0.015"/>
   <testcase name="rootServesTheControlPage" classname="expo.modules.kioskserver.PaperServerTest" time="0.016"/>
-  <testcase name="markerFilesAreNotServed" classname="expo.modules.kioskserver.PaperServerTest" time="0.016"/>
+  <testcase name="markerFilesAreNotServed" classname="expo.modules.kioskserver.PaperServerTest" time="0.018"/>
   <testcase name="eventsDeliverTheCurrentStateThenEveryChange" classname="expo.modules.kioskserver.PaperServerTest" time="0.023"/>
   <testcase name="putRejectsOversizedBodies" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
-  <testcase name="mediaRangePastTheEndIs416" classname="expo.modules.kioskserver.PaperServerTest" time="0.022"/>
-  <testcase name="putThenGetRoundTrips" classname="expo.modules.kioskserver.PaperServerTest" time="0.019"/>
-  <testcase name="mediaHonoursOpenEndedAndSuffixRanges" classname="expo.modules.kioskserver.PaperServerTest" time="0.02"/>
-  <testcase name="savedStateSurvivesARestart" classname="expo.modules.kioskserver.PaperServerTest" time="0.03"/>
-  <testcase name="pathTraversalIsRefused" classname="expo.modules.kioskserver.PaperServerTest" time="0.018"/>
+  <testcase name="mediaRangePastTheEndIs416" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
+  <testcase name="putThenGetRoundTrips" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
+  <testcase name="mediaHonoursOpenEndedAndSuffixRanges" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
+  <testcase name="savedStateSurvivesARestart" classname="expo.modules.kioskserver.PaperServerTest" time="0.031"/>
+  <testcase name="pathTraversalIsRefused" classname="expo.modules.kioskserver.PaperServerTest" time="0.016"/>
   <testcase name="noEventsFrameBeforeAnyStateExistsButConnectionStaysOpen" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
-  <testcase name="builtAssetsGetTheRightTypeAndAreCacheable" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
-  <testcase name="everyOpenDisplayHearsAboutAChange" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
-  <testcase name="unknownApiRouteIs404" classname="expo.modules.kioskserver.PaperServerTest" time="0.019"/>
+  <testcase name="builtAssetsGetTheRightTypeAndAreCacheable" classname="expo.modules.kioskserver.PaperServerTest" time="0.016"/>
+  <testcase name="everyOpenDisplayHearsAboutAChange" classname="expo.modules.kioskserver.PaperServerTest" time="0.018"/>
+  <testcase name="unknownApiRouteIs404" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
+  <testcase name="eventsStayUncompressedAndPromptWhenTheClientAcceptsGzip" classname="expo.modules.kioskserver.PaperServerTest" time="0.022"/>
   <testcase name="deleteOnStateIs405" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
-  <testcase name="displayServesTheNewspaperPage" classname="expo.modules.kioskserver.PaperServerTest" time="0.015"/>
-  <testcase name="unknownPathIs404" classname="expo.modules.kioskserver.PaperServerTest" time="0.015"/>
+  <testcase name="displayServesTheNewspaperPage" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
+  <testcase name="unknownPathIs404" classname="expo.modules.kioskserver.PaperServerTest" time="0.017"/>
   <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[Dec 10, 2026 6:19:47 PM fi.iki.elonen.NanoHTTPD$ClientHandler run
+  <system-err><![CDATA[Dec 10, 2026 6:39:39 PM fi.iki.elonen.NanoHTTPD$ClientHandler run
 SEVERE: Communication with the client broken, or an bug in the handler code
 java.net.SocketException: Socket closed
 	at java.base/sun.nio.ch.NioSocketImpl.endRead(NioSocketImpl.java:253)
@@ -41,7 +42,7 @@ java.net.SocketException: Socket closed
 	at fi.iki.elonen.NanoHTTPD$ClientHandler.run(NanoHTTPD.java:192)
 	at java.base/java.lang.Thread.run(Thread.java:840)
 
-Dec 10, 2026 6:19:48 PM fi.iki.elonen.NanoHTTPD$Response send
+Dec 10, 2026 6:39:40 PM fi.iki.elonen.NanoHTTPD$Response send
 SEVERE: Could not send response to the client
 java.net.SocketException: Socket closed
 	at java.base/sun.nio.ch.NioSocketImpl.ensureOpenAndConnected(NioSocketImpl.java:165)

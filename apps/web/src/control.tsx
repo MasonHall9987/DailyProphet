@@ -2,6 +2,7 @@ import { LAYOUTS, resolveText, validateState, type PaperState } from '@dp/paper'
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getLibrary, getState, putState, resolveVideos, type LibraryVideo } from './api';
+import { VideoPicker } from './VideoPicker';
 import './control.css';
 
 function Control() {
@@ -44,35 +45,18 @@ function Control() {
         <layout.Component text={text} videos={resolveVideos(state, layout.id, library)} />
       </div>
 
-      <section className="c-section">
-        <h2>Videos</h2>
-        {layout.frames.map((f) => (
-          <div key={f.id} className="c-frame">
-            <strong>{f.label}</strong>
-            {f.hint ? <small>{f.hint}</small> : null}
-            <div className="c-strip">
-              {library.map((v) => (
-                <button
-                  key={v.id}
-                  className={state.frameVideos[layout.id]?.[f.id] === v.id ? 'is-on' : ''}
-                  onClick={() =>
-                    edit({
-                      ...state,
-                      frameVideos: {
-                        ...state.frameVideos,
-                        [layout.id]: { ...state.frameVideos[layout.id], [f.id]: v.id },
-                      },
-                    })
-                  }
-                >
-                  <video src={v.url} muted playsInline preload="metadata" />
-                  <span>{v.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </section>
+      <VideoPicker
+        layout={layout}
+        state={state}
+        library={library}
+        onLibrary={setLibrary}
+        onPick={(frameId, videoId) => {
+          const picks = { ...state.frameVideos[layout.id] };
+          if (videoId) picks[frameId] = videoId;
+          else delete picks[frameId];
+          edit({ ...state, frameVideos: { ...state.frameVideos, [layout.id]: picks } });
+        }}
+      />
 
       <section className="c-section">
         <h2>Words</h2>

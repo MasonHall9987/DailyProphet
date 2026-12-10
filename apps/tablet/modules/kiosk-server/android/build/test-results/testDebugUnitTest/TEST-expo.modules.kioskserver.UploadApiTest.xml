@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="expo.modules.kioskserver.UploadApiTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-10T23:39:40.287Z" hostname="macbook-pro-3.lan" time="0.378">
+  <properties/>
+  <testcase name="aBadVideoShowsUpAsFailedWithItsReason" classname="expo.modules.kioskserver.UploadApiTest" time="0.061"/>
+  <testcase name="missingContentLengthIs411" classname="expo.modules.kioskserver.UploadApiTest" time="0.019"/>
+  <testcase name="presetsCannotBeDeleted" classname="expo.modules.kioskserver.UploadApiTest" time="0.017"/>
+  <testcase name="theProcessedVideoStreamsWithRanges" classname="expo.modules.kioskserver.UploadApiTest" time="0.031"/>
+  <testcase name="getOnTheUploadRouteIs405" classname="expo.modules.kioskserver.UploadApiTest" time="0.019"/>
+  <testcase name="uploadAnswers202ThenAppearsInTheLibraryWhenReady" classname="expo.modules.kioskserver.UploadApiTest" time="0.02"/>
+  <testcase name="unicodeNamesSurviveTheHeader" classname="expo.modules.kioskserver.UploadApiTest" time="0.03"/>
+  <testcase name="theLibraryListsPresetsBeforeUploads" classname="expo.modules.kioskserver.UploadApiTest" time="0.027"/>
+  <testcase name="tooBigIsRefused" classname="expo.modules.kioskserver.UploadApiTest" time="0.021"/>
+  <testcase name="processingVideosAreInTheLibraryWithoutAUrl" classname="expo.modules.kioskserver.UploadApiTest" time="0.043"/>
+  <testcase name="deleteRemovesAnUpload" classname="expo.modules.kioskserver.UploadApiTest" time="0.031"/>
+  <testcase name="uploadMediaPathsCannotEscape" classname="expo.modules.kioskserver.UploadApiTest" time="0.036"/>
+  <testcase name="deleteWithATraversalIdTouchesNothing" classname="expo.modules.kioskserver.UploadApiTest" time="0.021"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -16,15 +16,19 @@ import java.io.IOException
  *  GET  /, /display        the control page and the newspaper page
  *  GET  /api/state         saved state JSON (or `null` before the first save)
  *  PUT  /api/state         replace the state, push it to every display
- *  GET  /api/library       the videos Mom can pick from
+ *  GET  /api/library       the videos Mom can pick from (presets, then her uploads)
+ *  POST /api/videos        upload a video (raw body, X-Filename header); answers 202
+ *  DELETE /api/videos/ID   delete one of her uploads
  *  GET  /api/events        Server-Sent Events: current state, then every change
- *  GET  /media/presets/NAME  preset clips, with Range support
+ *  GET  /media/presets/NAME        preset clips, with Range support
+ *  GET  /media/uploads/ID/FILE     her processed videos and thumbnails
  */
 class PaperServer(
   port: Int,
   private val assets: AssetSource,
   private val presetsDir: File,
   private val store: StateStore,
+  private val uploads: UploadService,
   private val hub: EventHub = EventHub(),
 ) : NanoHTTPD(port) {
 
@@ -41,7 +45,8 @@ class PaperServer(
     if (session.method != Method.GET && session.method != Method.HEAD) {
       return text(Status.METHOD_NOT_ALLOWED, "Method not allowed")
     }
-    if (uri.startsWith("/media/presets/")) return media(session, uri.removePrefix("/media/presets/"))
+    if (uri.startsWith("/media/presets/")) return presetMedia(session, uri.removePrefix("/media/presets/"))
+    if (uri.startsWith("/media/uploads/")) return uploadMedia(session, uri.removePrefix("/media/uploads/"))
     return static(uri)
   }
 
@@ -57,7 +62,13 @@ class PaperServer(
         }
       "/api/library" -> if (session.method == Method.GET) json(library().toString()) else text(Status.METHOD_NOT_ALLOWED, "Method not allowed")
       "/api/events" -> events()
-      else -> text(Status.NOT_FOUND, "Not found")
+      "/api/videos" -> if (session.method == Method.POST) upload(session) else text(Status.METHOD_NOT_ALLOWED, "Method not allowed")
+      else ->
+        if (uri.startsWith("/api/videos/") && session.method == Method.DELETE) {
+          deleteVideo(uri.removePrefix("/api/videos/"))
+        } else {
+          text(Status.NOT_FOUND, "Not found")
+        }
     }
 
   private fun putState(session: IHTTPSession): Response {
@@ -82,6 +93,14 @@ class PaperServer(
     return newFixedLengthResponse(Status.NO_CONTENT, MIME_PLAINTEXT, "")
   }
 
+  /**
+   * NanoHTTPD gzips every text response the client accepts, and decides that after our handler
+   * returns. A gzip stream holds data back until it ends, so a browser (which always sends
+   * Accept-Encoding: gzip) would never see an event. Events must go out raw, as they happen.
+   */
+  override fun useGzipWhenAccepted(r: Response): Boolean =
+    r.mimeType?.startsWith("text/event-stream") != true && super.useGzipWhenAccepted(r)
+
   private fun events(): Response {
     val resp = newChunkedResponse(Status.OK, "text/event-stream", hub.subscribe(store.read()))
     resp.addHeader("Cache-Control", "no-cache")
@@ -98,10 +117,51 @@ class PaperServer(
           .put("id", f.name)
           .put("name", f.nameWithoutExtension)
           .put("url", "/media/presets/${f.name}")
-          .put("preset", true),
+          .put("preset", true)
+          .put("status", "ready"),
       )
     }
+    for (u in uploads.list()) {
+      val item =
+        JSONObject()
+          .put("id", u.id)
+          .put("name", u.name)
+          .put("preset", false)
+          .put("status", u.status.wire)
+      if (u.hasMedia) item.put("url", "/media/uploads/${u.id}/${UploadService.VIDEO}").put("thumb", "/media/uploads/${u.id}/${UploadService.THUMB}")
+      u.error?.let { item.put("error", it) }
+      out.put(item)
+    }
     return out
+  }
+
+  private fun upload(session: IHTTPSession): Response {
+    val length = session.headers["content-length"]?.toLongOrNull() ?: -1
+    val name = session.headers["x-filename"]?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+    return try {
+      val info = uploads.receive(name, length, session.inputStream)
+      newFixedLengthResponse(Status.ACCEPTED, "application/json", itemJson(info).toString())
+    } catch (e: UploadException) {
+      newFixedLengthResponse(statusFor(e.code), MIME_PLAINTEXT, e.message ?: "Upload refused").also {
+        it.addHeader("Connection", "close")
+      }
+    }
+  }
+
+  private fun deleteVideo(id: String): Response =
+    when {
+      File(id).name == id && File(presetsDir, id).isFile -> text(Status.FORBIDDEN, "Preset videos can't be deleted")
+      uploads.delete(id) -> newFixedLengthResponse(Status.NO_CONTENT, MIME_PLAINTEXT, "")
+      else -> text(Status.NOT_FOUND, "Not found")
+    }
+
+  private fun itemJson(u: UploadInfo) = JSONObject().put("id", u.id).put("name", u.name).put("status", u.status.wire)
+
+  private fun statusFor(code: Int): Response.IStatus = CustomStatus(code, ERROR_TEXT[code] ?: "Error")
+
+  private class CustomStatus(private val code: Int, private val text: String) : Response.IStatus {
+    override fun getRequestStatus() = code
+    override fun getDescription() = "$code $text"
   }
 
   // ------------------------------------------------------------- files
@@ -118,11 +178,17 @@ class PaperServer(
     return resp
   }
 
-  private fun media(session: IHTTPSession, name: String): Response {
+  private fun presetMedia(session: IHTTPSession, name: String): Response {
     val file = File(presetsDir, name)
     val inside = file.canonicalPath.startsWith(presetsDir.canonicalPath + File.separator)
     if (!inside || !file.isFile || name.startsWith(".")) return text(Status.NOT_FOUND, "Not found")
     return serveFile(file, session.headers["range"])
+  }
+
+  private fun uploadMedia(session: IHTTPSession, path: String): Response {
+    val parts = path.split('/')
+    val file = if (parts.size == 2) uploads.mediaFile(parts[0], parts[1]) else null
+    return if (file == null) text(Status.NOT_FOUND, "Not found") else serveFile(file, session.headers["range"])
   }
 
   private fun serveFile(file: File, rangeHeader: String?): Response {
@@ -158,6 +224,7 @@ class PaperServer(
 
   companion object {
     const val MAX_STATE_BYTES = 64 * 1024
+    private val ERROR_TEXT = mapOf(400 to "Bad Request", 411 to "Length Required", 413 to "Payload Too Large", 507 to "Insufficient Storage")
 
     fun mimeFor(name: String): String =
       when (name.substringAfterLast('.', "").lowercase()) {
