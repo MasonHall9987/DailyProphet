@@ -5,7 +5,7 @@ import type { LayoutDef, PaperProps } from '../types';
 
 function WantedPosterPage({ text, videos }: PaperProps) {
   return (
-    <Page className="dp-wanted">
+    <Page className="dp-paper dp-wanted">
       <FitText text={text.title ?? ''} max={150} className="dp-wanted-title dp-display" />
       <VideoFrame src={videos.photo} className="dp-wanted-photo dp-sepia" />
       <div className="dp-wanted-plaque">
