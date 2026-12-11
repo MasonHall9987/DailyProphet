@@ -10,3 +10,5 @@ apps/tablet/modules/kiosk-server/android/src/main/assets/web
 # Gradle build output of the local modules
 apps/tablet/modules/*/android/build/
 apps/tablet/modules/*/android/.gradle/
+
+scripts/spike-out/

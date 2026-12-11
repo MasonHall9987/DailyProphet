@@ -6,6 +6,7 @@
     "dev": "pnpm --filter @dp/web dev",
     "build": "pnpm --filter @dp/web build",
     "test": "pnpm --filter @dp/paper test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "loop-spike": "node --experimental-strip-types scripts/loop-spike.ts"
   }
 }
