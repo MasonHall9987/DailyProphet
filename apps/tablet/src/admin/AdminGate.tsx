@@ -3,11 +3,12 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { KioskControl, type KioskStatus } from '../../modules/kiosk-control';
 import { KioskServer } from '../../modules/kiosk-server';
 import { AdminScreen } from './AdminScreen';
+import { MagicSettings } from './MagicSettings';
 import { PinPad } from './PinPad';
 import { registerTap } from './taps';
 import { colors } from './theme';
 
-type Step = { kind: 'closed' } | { kind: 'verify' } | { kind: 'create'; first?: string } | { kind: 'admin' };
+type Step = { kind: 'closed' } | { kind: 'verify' } | { kind: 'create'; first?: string } | { kind: 'admin' } | { kind: 'magic' };
 
 const CORNER_PX = 140;
 
@@ -90,7 +91,10 @@ export function AdminGate({ port }: { port: number }) {
               onCancel={close}
             />
           ) : null}
-          {step.kind === 'admin' ? <AdminScreen url={url} status={status} onChangePin={() => setStep({ kind: 'create' })} onExitKiosk={exitKiosk} onClose={close} /> : null}
+          {step.kind === 'admin' ? (
+            <AdminScreen url={url} status={status} onChangePin={() => setStep({ kind: 'create' })} onMagic={() => setStep({ kind: 'magic' })} onExitKiosk={exitKiosk} onClose={close} />
+          ) : null}
+          {step.kind === 'magic' ? <MagicSettings onBack={() => setStep({ kind: 'admin' })} /> : null}
         </View>
       ) : null}
     </>

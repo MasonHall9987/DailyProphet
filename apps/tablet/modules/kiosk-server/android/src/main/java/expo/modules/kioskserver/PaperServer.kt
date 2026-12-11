@@ -1,5 +1,9 @@
 package expo.modules.kioskserver
 
+import expo.modules.kioskserver.magic.ClipRequest
+import expo.modules.kioskserver.magic.MagicException
+import expo.modules.kioskserver.magic.MagicService
+import expo.modules.kioskserver.magic.WordSlot
 import fi.iki.elonen.NanoHTTPD
 import fi.iki.elonen.NanoHTTPD.Response.Status
 import org.json.JSONArray
@@ -21,6 +25,8 @@ import java.io.IOException
  *  PATCH /api/videos/ID    change an upload's templates and/or name ({"templates":[...],"name":"..."})
  *  DELETE /api/videos/ID   delete one of her uploads
  *  GET  /api/events        Server-Sent Events: current state, then every change
+ *  /api/magic/...         "make a moving photo": budget, photos, ideas, words, videos, jobs (see [magicApi]); answers
+ *                         403 no-keys for everything but the budget when the fal.ai and Anthropic keys aren't set
  *  GET  /media/presets/NAME        preset clips, with Range support; NAME may be TEMPLATE/NAME
  *  GET  /media/uploads/ID/FILE     her processed videos and thumbnails
  */
@@ -33,6 +39,8 @@ class PaperServer(
   private val hub: EventHub = EventHub(),
   /** Called after the state has been saved and pushed to the displays. */
   private val onStateSaved: () -> Unit = {},
+  /** The "moving photo" maker; null where it isn't wired up (tests). */
+  private val magic: MagicService? = null,
 ) : NanoHTTPD(port) {
 
   override fun serve(session: IHTTPSession): Response =
@@ -67,7 +75,9 @@ class PaperServer(
       "/api/events" -> events()
       "/api/videos" -> if (session.method == Method.POST) upload(session) else text(Status.METHOD_NOT_ALLOWED, "Method not allowed")
       else ->
-        if (uri.startsWith("/api/videos/") && session.method == Method.DELETE) {
+        if (uri.startsWith("/api/magic/")) {
+          magicApi(session, uri.removePrefix("/api/magic/"))
+        } else if (uri.startsWith("/api/videos/") && session.method == Method.DELETE) {
           deleteVideo(uri.removePrefix("/api/videos/"))
         } else if (uri.startsWith("/api/videos/") && session.method == Method.PATCH) {
           patchVideo(session, uri.removePrefix("/api/videos/"))
@@ -152,6 +162,19 @@ class PaperServer(
       u.error?.let { item.put("error", it) }
       out.put(item)
     }
+    // A moving photo still being made (or one that failed) shows as a placeholder, like an upload.
+    for (m in magic?.jobs().orEmpty().filter { it.status != expo.modules.kioskserver.magic.JobStatus.DONE }) {
+      val making = m.status == expo.modules.kioskserver.magic.JobStatus.MAKING
+      val item =
+        JSONObject()
+          .put("id", magic!!.libraryId(m))
+          .put("name", m.wish.take(40))
+          .put("preset", false)
+          .put("status", if (making) "processing" else "failed")
+          .put("templates", JSONArray(m.templates))
+      if (!making) item.put("error", "The moving photo could not be made")
+      out.put(item)
+    }
     return out
   }
 
@@ -174,6 +197,13 @@ class PaperServer(
 
   private fun deleteVideo(id: String): Response =
     when {
+      id.startsWith("magic-") && magic != null -> {
+        when (magic.dismiss(id.removePrefix("magic-"))) {
+          true -> newFixedLengthResponse(Status.NO_CONTENT, MIME_PLAINTEXT, "")
+          false -> newFixedLengthResponse(statusFor(409), MIME_PLAINTEXT, "Still being made")
+          null -> text(Status.NOT_FOUND, "Not found")
+        }
+      }
       isPreset(id) -> text(Status.FORBIDDEN, "Preset videos can't be deleted")
       uploads.delete(id) -> newFixedLengthResponse(Status.NO_CONTENT, MIME_PLAINTEXT, "")
       else -> text(Status.NOT_FOUND, "Not found")
@@ -205,6 +235,102 @@ class PaperServer(
     JSONObject().put("id", u.id).put("name", u.name).put("status", u.status.wire).put("templates", JSONArray(u.templates))
 
   private fun statusFor(code: Int): Response.IStatus = CustomStatus(code, ERROR_TEXT[code] ?: "Error")
+
+  // ------------------------------------------------------------ moving photos
+
+  /**
+   *  GET  budget            {available, month, capCents, spentCents, leftCents, prices, wordsCents}
+   *  POST photo             raw JPEG (X-Aspect) -> {photoId, url};  GET photos/ID -> the JPEG
+   *  POST ideas             {photoIds, kind: motion|page, layoutName?} -> {ideas: [3]}
+   *  POST words             {idea, layoutName, slots, current?} -> {text, budget}
+   *  POST videos            {wish, seconds, templates, clips: [{photoId, frameLabel?}]} -> 202 {jobIds, budget}
+   *  GET  jobs              [{id, photoId, wish, seconds, status, videoId?, errorCode?, createdAt}]
+   * Errors are {"error": no-keys | over-budget | offline | refused | timeout | bad-photo | failed}.
+   */
+  private fun magicApi(session: IHTTPSession, path: String): Response {
+    if (magic == null) {
+      return if (path == "budget") json("""{"available":false}""") else magicError(MagicException.noKeys())
+    }
+    return try {
+      when {
+        path == "budget" && session.method == Method.GET -> json(magic.budgetJson().toString())
+        path == "photo" && session.method == Method.POST -> {
+          val bytes = readBytes(session, expo.modules.kioskserver.magic.JpegInfo.MAX_BYTES) ?: throw MagicException("bad-photo", 400)
+          val id = magic.savePhoto(bytes)
+          magicJson(Status.OK, JSONObject().put("photoId", id).put("url", "/api/magic/photos/$id"))
+        }
+        path.startsWith("photos/") && session.method == Method.GET -> {
+          val file = magic.photoFile(path.removePrefix("photos/")) ?: throw MagicException.badPhoto()
+          newFixedLengthResponse(Status.OK, "image/jpeg", FileInputStream(file), file.length()).also { it.addHeader("Cache-Control", "private, max-age=3600") }
+        }
+        path == "ideas" && session.method == Method.POST -> {
+          val j = magicBody(session)
+          val ids = j.getJSONArray("photoIds").let { a -> (0 until a.length()).map { a.getString(it) } }
+          val ideas = magic.ideas(ids, j.getString("kind"), j.optString("layoutName").ifEmpty { null })
+          magicJson(Status.OK, JSONObject().put("ideas", JSONArray(ideas)))
+        }
+        path == "words" && session.method == Method.POST -> {
+          val j = magicBody(session)
+          val slots =
+            j.getJSONArray("slots").let { a ->
+              (0 until a.length()).map {
+                val s = a.getJSONObject(it)
+                WordSlot(s.getString("id"), s.optString("label"), s.getInt("maxLength"), s.optBoolean("multiline"), s.optString("example"))
+              }
+            }
+          val current = j.optJSONObject("current")?.let { c -> c.keys().asSequence().associateWith { k -> c.optString(k) } }.orEmpty()
+          val text = magic.words(j.getString("idea"), j.getString("layoutName"), slots, current)
+          magicJson(Status.OK, JSONObject().put("text", JSONObject(text as Map<*, *>)).put("budget", magic.budgetJson()))
+        }
+        path == "videos" && session.method == Method.POST -> {
+          val j = magicBody(session)
+          val templates = j.optJSONArray("templates")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+          val clips =
+            j.getJSONArray("clips").let { a ->
+              (0 until a.length()).map {
+                val c = a.getJSONObject(it)
+                ClipRequest(c.getString("photoId"), c.optString("frameLabel").ifEmpty { null })
+              }
+            }
+          val ids = magic.startVideos(j.getString("wish"), j.getInt("seconds"), templates, clips)
+          magicJson(Status.ACCEPTED, JSONObject().put("jobIds", JSONArray(ids)).put("budget", magic.budgetJson()))
+        }
+        path == "jobs" && session.method == Method.GET -> json(magic.jobsJson().toString())
+        else -> text(Status.NOT_FOUND, "Not found")
+      }
+    } catch (e: MagicException) {
+      magicError(e)
+    } catch (e: JSONException) {
+      magicError(MagicException.badRequest())
+    }
+  }
+
+  /** `{"error": code}` with the status that goes with it (402 over-budget, 403 no-keys, 503 offline, 422 refused, ...). */
+  private fun magicError(e: MagicException): Response =
+    newFixedLengthResponse(statusFor(e.httpStatus), "application/json", JSONObject().put("error", e.wire).toString()).also { it.addHeader("Cache-Control", "no-store") }
+
+  private fun magicJson(status: Response.IStatus, body: JSONObject): Response =
+    newFixedLengthResponse(status, "application/json", body.toString()).also { it.addHeader("Cache-Control", "no-store") }
+
+  private fun magicBody(session: IHTTPSession): JSONObject {
+    var problem: String? = null
+    val body = readBody(session, MAX_MAGIC_BYTES) { problem = it } ?: throw MagicException.badRequest(problem ?: "Bad body")
+    return JSONObject(body)
+  }
+
+  /** Reads a whole request body of at most [max] bytes; null if its size is missing, too big or cut short. */
+  private fun readBytes(session: IHTTPSession, max: Int): ByteArray? {
+    val length = session.headers["content-length"]?.toIntOrNull()
+    if (length == null || length <= 0 || length > max) return null
+    val buf = ByteArray(length)
+    var read = 0
+    while (read < length) {
+      val n = session.inputStream.read(buf, read, length - read)
+      if (n < 0) return null
+      read += n
+    }
+    return buf
+  }
 
   private class CustomStatus(private val code: Int, private val text: String) : Response.IStatus {
     override fun getRequestStatus() = code
@@ -279,7 +405,12 @@ class PaperServer(
     /** Fifty saved pages of text can pass 64 KB. */
     const val MAX_STATE_BYTES = 1024 * 1024
     const val MAX_PATCH_BYTES = 4 * 1024
-    private val ERROR_TEXT = mapOf(400 to "Bad Request", 411 to "Length Required", 413 to "Payload Too Large", 507 to "Insufficient Storage")
+    const val MAX_MAGIC_BYTES = 64 * 1024
+    private val ERROR_TEXT =
+      mapOf(
+        400 to "Bad Request", 402 to "Payment Required", 403 to "Forbidden", 409 to "Conflict", 411 to "Length Required", 413 to "Payload Too Large",
+        422 to "Unprocessable Entity", 502 to "Bad Gateway", 503 to "Service Unavailable", 504 to "Gateway Timeout", 507 to "Insufficient Storage",
+      )
 
     fun mimeFor(name: String): String =
       when (name.substringAfterLast('.', "").lowercase()) {

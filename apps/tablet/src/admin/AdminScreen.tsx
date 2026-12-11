@@ -6,7 +6,7 @@ import { QrCode } from './QrCode';
 import { colors } from './theme';
 
 /** The page behind the five-tap door: how Mom reaches the control page, and the way out of kiosk mode. */
-export function AdminScreen({ url, status, onChangePin, onExitKiosk, onClose }: { url: string; status: KioskStatus; onChangePin: () => void; onExitKiosk: () => void; onClose: () => void }) {
+export function AdminScreen({ url, status, onChangePin, onMagic, onExitKiosk, onClose }: { url: string; status: KioskStatus; onChangePin: () => void; onMagic: () => void; onExitKiosk: () => void; onClose: () => void }) {
   const [confirming, setConfirming] = useState(false);
 
   return (
@@ -37,6 +37,7 @@ export function AdminScreen({ url, status, onChangePin, onExitKiosk, onClose }: 
         </View>
       ) : (
         <View style={styles.row}>
+          <Button label="Moving photos" onPress={onMagic} />
           <Button label="Change PIN" onPress={onChangePin} />
           <Button label="Exit kiosk" kind="danger" disabled={!status.deviceOwner} onPress={() => setConfirming(true)} />
           <Button label="Back to the paper" kind="primary" onPress={onClose} />

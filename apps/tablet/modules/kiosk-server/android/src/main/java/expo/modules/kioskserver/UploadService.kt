@@ -52,7 +52,7 @@ class UploadService(
     if (length > maxBytes) throw UploadException(413, "That video is too big (limit ${maxBytes shr 20} MB)")
     if (root.usableSpace < length * 2 + minFreeBytes) throw UploadException(507, "The tablet is out of space")
 
-    val id = "u-" + UUID.randomUUID().toString().replace("-", "").take(10)
+    val id = newId()
     val dir = File(root, id).also { it.mkdirs() }
     val source = File(dir, SOURCE)
     try {
@@ -71,6 +71,37 @@ class UploadService(
       throw e
     }
 
+    return queue(id, rawName, templates)
+  }
+
+  /**
+   * Takes a finished video the tablet made itself (a "moving photo" from fal.ai) through the same
+   * path as an upload: transcoded if it needs it, thumbnailed, tagged with [templates]. The file at
+   * [source] is moved into the library, so it is gone from where it was.
+   */
+  fun adopt(source: File, rawName: String?, templates: List<String> = emptyList()): UploadInfo {
+    if (templates.size > MAX_TEMPLATES || templates.any { !TEMPLATE_ID.matches(it) }) throw UploadException(400, "Bad template list")
+    val length = source.length()
+    if (length <= 0) throw UploadException(400, "That video is empty")
+    if (length > maxBytes) throw UploadException(413, "That video is too big (limit ${maxBytes shr 20} MB)")
+    if (root.usableSpace < length * 2 + minFreeBytes) throw UploadException(507, "The tablet is out of space")
+    val id = newId()
+    val dir = File(root, id).also { it.mkdirs() }
+    try {
+      if (!source.renameTo(File(dir, SOURCE))) {
+        source.copyTo(File(dir, SOURCE), overwrite = true)
+        source.delete()
+      }
+    } catch (e: Exception) {
+      dir.deleteRecursively()
+      throw e
+    }
+    return queue(id, rawName, templates)
+  }
+
+  private fun newId() = "u-" + UUID.randomUUID().toString().replace("-", "").take(10)
+
+  private fun queue(id: String, rawName: String?, templates: List<String>): UploadInfo {
     val info = UploadInfo(id, displayName(rawName), UploadStatus.PROCESSING, null, System.currentTimeMillis(), templates.distinct())
     writeMeta(info)
     worker.execute { runProcessing(info) }
