@@ -51,8 +51,8 @@ export const featureStory: LayoutDef = {
   name: 'Feature Story',
   blurb: 'A big name headline, a tall photo and a small "for sale" picture.',
   frames: [
-    { id: 'photo', label: 'Main photo', hint: 'Tall videos fit best' },
-    { id: 'ad', label: 'Small picture', hint: 'The "for sale" box' },
+    { id: 'photo', label: 'Main photo', hint: 'Tall videos fit best', aspect: 450 / 690 },
+    { id: 'ad', label: 'Small picture', hint: 'The "for sale" box', aspect: 334 / 126 },
   ],
   textSlots: [
     { id: 'promo', label: 'Exclusive box', maxLength: 40, default: 'EXCLUSIVE: FREE HUGS INSIDE' },

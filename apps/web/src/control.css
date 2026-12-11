@@ -69,3 +69,22 @@ body { margin: 0; background: #efe6d0; font-family: 'IM Fell English', Georgia, 
 .c-mine-name small { opacity: 0.7; }
 .c-tags { margin: 8px 0 4px 8px; }
 .c-error { color: #8a1c10; }
+
+/* ---- "Make a moving photo" wizard ---- */
+.c-magic { display: block; width: 100%; margin: 0 0 8px; border-style: dashed; }
+.m-overlay { position: fixed; inset: 0; z-index: 50; background: #efe6d0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.m-wrap { max-width: 640px; margin: 0 auto; padding: 16px 16px 48px; display: flex; flex-direction: column; gap: 12px; }
+.m-wrap *, .m-wrap *::before { box-sizing: border-box; }
+.m-top { display: flex; justify-content: space-between; gap: 8px; }
+.m-h { font-family: 'UnifrakturMaguntia', serif; font-size: 36px; margin: 8px 0 0; }
+.m-p { font-size: 20px; margin: 0; line-height: 1.35; }
+.m-big { font-size: 20px; padding: 16px; width: 100%; text-align: center; }
+.m-idea { text-align: left; }
+.m-text { font: inherit; font-size: 20px; padding: 12px; border: 2px solid #1b140c; border-radius: 8px; background: #fffaf0; width: 100%; box-sizing: border-box; }
+.m-crop { display: block; margin: 0 auto; border: 3px solid #1b140c; background: #000; touch-action: none; cursor: grab; box-sizing: border-box; }
+.m-zoom { display: flex; align-items: center; gap: 12px; font-size: 18px; margin-top: 8px; }
+.m-zoom input { flex: 1; min-width: 0; }
+.m-result { width: 100%; border: 3px solid #1b140c; background: #000; box-sizing: border-box; }
+.m-result video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.m-owls { font-size: 72px; text-align: center; animation: m-bob 1.6s ease-in-out infinite; }
+@keyframes m-bob { 50% { transform: translateY(-10px); } }

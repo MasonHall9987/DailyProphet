@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, createReadStream, createWriteStream, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
@@ -6,6 +6,15 @@ import type { Plugin } from 'vite';
 /**
  * Dev-only stand-in for the tablet's Kotlin server: same /api shapes, in-memory state.
  * The real server must keep these routes identical.
+ *
+ * "Make a moving photo" is faked here with canned ideas and a sample clip after ~5 s, so the wizard
+ * can be built and tried without spending money. Dev switches (open in a browser tab, or curl):
+ *   /api/mock/magic?keys=0         pretend no keys are set (the button disappears)
+ *   /api/mock/magic?keys=1         keys are set again
+ *   /api/mock/magic?spent=1450     cents already spent this month (the cap is $15), e.g. to hit the cap
+ *   /api/mock/magic?cap=300        the monthly cap in cents
+ *   /api/mock/magic?offline=1      the tablet has no internet (starting a clip answers 'offline')
+ * and in the wizard's idea box: a wish containing "fail" fails as refused, "timeout" as timed out.
  */
 export function mockApi(): Plugin {
   let state: unknown = null;
@@ -39,11 +48,142 @@ export function mockApi(): Plugin {
   };
   const cleanName = (raw: string) => raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
 
+  // ---- fake "Make a moving photo" ----
+  const MAGIC_PRICES: Record<string, number> = { '5': 50, '10': 100 };
+  const magic = { keys: true, capCents: 1500, spentCents: 0, offline: false };
+  const magicPhotos = new Map<string, { bytes: Buffer; aspect: number }>();
+  interface MagicJob {
+    id: string;
+    photoId: string;
+    wish: string;
+    seconds: number;
+    templates: string[];
+    status: 'making' | 'done' | 'failed';
+    videoId?: string;
+    errorCode?: string;
+    costCents: number;
+    createdAt: number;
+  }
+  const magicJobs: MagicJob[] = [];
+  const magicBudget = () => ({
+    available: magic.keys,
+    month: new Date().toISOString().slice(0, 7),
+    capCents: magic.capCents,
+    spentCents: magic.spentCents,
+    leftCents: Math.max(0, magic.capCents - magic.spentCents),
+    prices: MAGIC_PRICES,
+  });
+  const CANNED_IDEAS = [
+    ['The owl ruffles its feathers and blinks slowly', 'Candle flames flicker and a little dust drifts by', 'Their hair stirs in a soft breeze, then settles'],
+    ['She smiles and gives a tiny nod, then rests', 'Leaves sway gently in the background', 'A curl of steam rises from the cup and fades'],
+    ['The cat stretches one ear and blinks', 'Snow drifts slowly past the window', 'The scarf ripples softly and settles again'],
+  ];
+  const failMagicJob = (job: MagicJob, code: string) => {
+    job.status = 'failed';
+    job.errorCode = code;
+    // Like the tablet: a job that fails before fal charges is refunded.
+    magic.spentCents = Math.max(0, magic.spentCents - job.costCents);
+  };
+  const body = (req: import('node:http').IncomingMessage) =>
+    new Promise<Buffer>((done) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => done(Buffer.concat(chunks)));
+    });
+
   return {
     name: 'dp-mock-api',
     configureServer(server) {
       server.middlewares.use('/api', (req, res, next) => {
         const url = req.url ?? '/';
+        const json = (code: number, value: unknown) => {
+          res.statusCode = code;
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify(value));
+        };
+        if (url.startsWith('/mock/magic')) {
+          const q = new URL(url, 'http://x').searchParams;
+          if (q.has('keys')) magic.keys = q.get('keys') !== '0';
+          if (q.has('spent')) magic.spentCents = Number(q.get('spent')) || 0;
+          if (q.has('cap')) magic.capCents = Number(q.get('cap')) || 0;
+          if (q.has('offline')) magic.offline = q.get('offline') === '1';
+          return json(200, { ...magicBudget(), offline: magic.offline });
+        }
+        if (url === '/magic/budget' && req.method === 'GET') return json(200, magicBudget());
+        if (url.startsWith('/magic/') && !magic.keys) return json(403, { error: 'no-keys' });
+        if (url === '/magic/photo' && req.method === 'POST') {
+          void body(req).then((bytes) => {
+            if (bytes.length < 100) return json(400, { error: 'bad-photo' });
+            const photoId = `p-${Math.random().toString(16).slice(2, 12).padEnd(10, '0')}`;
+            magicPhotos.set(photoId, { bytes, aspect: Number(req.headers['x-aspect']) || 1 });
+            json(200, { photoId, url: `/api/magic/photos/${photoId}` });
+          });
+          return;
+        }
+        if (url.startsWith('/magic/photos/') && req.method === 'GET') {
+          const p = magicPhotos.get(url.slice('/magic/photos/'.length));
+          if (!p) return json(404, { error: 'failed' });
+          res.setHeader('content-type', 'image/jpeg');
+          res.end(p.bytes);
+          return;
+        }
+        if (url === '/magic/ideas' && req.method === 'POST') {
+          void body(req).then((raw) => {
+            const { photoId } = JSON.parse(raw.toString() || '{}') as { photoId?: string };
+            if (!photoId || !magicPhotos.has(photoId)) return json(404, { error: 'bad-photo' });
+            if (magic.offline) return json(503, { error: 'offline' });
+            const pick = CANNED_IDEAS[[...photoId].reduce((a, c) => a + c.charCodeAt(0), 0) % CANNED_IDEAS.length]!;
+            setTimeout(() => json(200, { ideas: pick }), 1200); // Claude takes a moment to look
+          });
+          return;
+        }
+        if (url === '/magic/videos' && req.method === 'POST') {
+          void body(req).then((raw) => {
+            let j: { photoId?: string; wish?: string; seconds?: number; templates?: string[] };
+            try {
+              j = JSON.parse(raw.toString());
+            } catch {
+              return json(400, { error: 'failed' });
+            }
+            const price = MAGIC_PRICES[String(j.seconds)];
+            const photo = j.photoId ? magicPhotos.get(j.photoId) : undefined;
+            if (!price || !photo || !j.wish?.trim()) return json(400, { error: 'failed' });
+            if (magic.offline) return json(503, { error: 'offline' });
+            if (magic.spentCents + price > magic.capCents) return json(402, { error: 'over-budget' });
+            magic.spentCents += price;
+            const job: MagicJob = {
+              id: `m-${Math.random().toString(16).slice(2, 10).padEnd(8, '0')}`,
+              photoId: j.photoId!,
+              wish: j.wish.trim().slice(0, 300),
+              seconds: j.seconds!,
+              templates: (j.templates ?? []).filter((t) => TEMPLATE_ID.test(t)),
+              status: 'making',
+              costCents: price,
+              createdAt: Date.now(),
+            };
+            magicJobs.unshift(job);
+            setTimeout(() => {
+              const wish = job.wish.toLowerCase();
+              if (wish.includes('fail')) return failMagicJob(job, 'refused');
+              if (wish.includes('timeout')) return failMagicJob(job, 'timeout');
+              // "Adopt" a sample clip into the library, as the tablet does with the finished loop.
+              const sample = photo.aspect < 1 ? 'sample-portrait.mp4' : 'sample-landscape.mp4';
+              const id = `u-${Math.random().toString(16).slice(2, 12).padEnd(10, '0')}`;
+              const file = resolve(uploadDir, `${id}.mp4`);
+              copyFileSync(resolve(mediaDir, sample), file);
+              const up: Upload = { id, name: job.wish.slice(0, 40), status: 'processing', file, templates: job.templates };
+              uploads.unshift(up);
+              setTimeout(() => (up.status = 'ready'), 1500);
+              job.videoId = id;
+              job.status = 'done';
+            }, 5000);
+            json(202, { jobId: job.id, budget: magicBudget() });
+          });
+          return;
+        }
+        if (url === '/magic/jobs' && req.method === 'GET') {
+          return json(200, magicJobs.map(({ templates: _t, costCents: _c, ...job }) => job));
+        }
         if (url.startsWith('/state') && req.method === 'GET') {
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify(state));
@@ -122,6 +262,13 @@ export function mockApi(): Plugin {
         }
         if (url.startsWith('/videos/') && req.method === 'DELETE') {
           const id = decodeURIComponent(url.slice('/videos/'.length));
+          const mj = magicJobs.findIndex((m) => `magic-${m.id}` === id && m.status !== 'making');
+          if (mj >= 0) {
+            magicJobs.splice(mj, 1);
+            res.statusCode = 204;
+            res.end();
+            return;
+          }
           const i = uploads.findIndex((u) => u.id === id);
           if (i < 0) {
             res.statusCode = isPreset(id) ? 403 : 404;
@@ -146,6 +293,17 @@ export function mockApi(): Plugin {
               ...(u.status === 'ready' ? { url: `/api/mock-media/${u.id}.mp4` } : {}),
               ...(u.error ? { error: u.error } : {}),
             })),
+            // A loop still being made (or one that failed) shows as a placeholder, like an upload.
+            ...magicJobs
+              .filter((m) => m.status !== 'done')
+              .map((m) => ({
+                id: `magic-${m.id}`,
+                name: m.wish.slice(0, 40),
+                preset: false,
+                status: m.status === 'making' ? 'processing' : 'failed',
+                templates: m.templates,
+                ...(m.status === 'failed' ? { error: 'The moving photo could not be made' } : {}),
+              })),
           ];
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify(items));

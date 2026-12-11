@@ -9,6 +9,8 @@ export interface FrameSlot {
   label: string;
   /** Short hint shown in the editor, e.g. "Portrait works best". */
   hint?: string;
+  /** The frame's width divided by its height on the page, so tools can crop pictures to fit. */
+  aspect?: number;
 }
 
 export interface TextSlot {

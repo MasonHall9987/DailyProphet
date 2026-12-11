@@ -81,6 +81,115 @@ export async function patchVideo(id: string, change: { templates?: string[]; nam
   if (!res.ok) throw new Error(await res.text());
 }
 
+// ---- "Make a moving photo" (tablet routes under /api/magic; the mock mirrors them) ----
+
+/** What the tablet knows about moving photos: whether they're switched on, and the monthly allowance. */
+export interface MagicBudget {
+  /** False when the tablet has no fal / Anthropic keys set: the feature is hidden. */
+  available: boolean;
+  /** "2026-12": the month the spending below counts. */
+  month: string;
+  capCents: number;
+  spentCents: number;
+  leftCents: number;
+  /** Price of a clip in cents, by length in seconds: { "5": 50, "10": 100 }. */
+  prices: Record<string, number>;
+}
+
+export type MagicErrorCode =
+  | 'tablet' // couldn't reach the tablet at all
+  | 'no-keys'
+  | 'over-budget'
+  | 'offline' // the tablet has no internet
+  | 'refused' // the service turned the picture or idea down
+  | 'timeout'
+  | 'bad-photo'
+  | 'failed';
+
+/** Plain words for Mom for every way a moving photo can fail. */
+export const MAGIC_ERROR_TEXT: Record<MagicErrorCode, string> = {
+  tablet: "Can't reach the tablet. Check the Wi-Fi and try again.",
+  'no-keys': "Moving photos aren't switched on for this tablet yet.",
+  'over-budget': "You've used this month's allowance for moving photos. It starts fresh on the 1st.",
+  offline: "The tablet can't reach the internet right now. Check its Wi-Fi, then try again.",
+  refused: 'The picture or the idea was turned down by the service. Try a different picture or wording.',
+  timeout: 'That took too long, so it was stopped. It did not count against your allowance.',
+  'bad-photo': "That picture couldn't be read. Try a different one.",
+  failed: 'Something went wrong making that. It did not count against your allowance. Please try again.',
+};
+
+export class MagicError extends Error {
+  readonly code: MagicErrorCode;
+  constructor(code: MagicErrorCode) {
+    super(MAGIC_ERROR_TEXT[code]);
+    this.code = code;
+  }
+}
+
+const isCode = (c: unknown): c is MagicErrorCode => typeof c === 'string' && c in MAGIC_ERROR_TEXT;
+
+async function magicFetch(url: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    throw new MagicError('tablet');
+  }
+  if (res.ok) return res;
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  throw new MagicError(isCode(body?.error) ? body.error : 'failed');
+}
+
+export async function getMagicBudget(): Promise<MagicBudget> {
+  return (await magicFetch('/api/magic/budget')).json();
+}
+
+/** Sends the (already cropped) picture; the tablet tidies it for the model. */
+export async function uploadMagicPhoto(photo: Blob, aspect: number): Promise<{ photoId: string; url: string }> {
+  const res = await magicFetch('/api/magic/photo', {
+    method: 'POST',
+    headers: { 'content-type': photo.type || 'image/jpeg', 'X-Aspect': String(aspect) },
+    body: photo,
+  });
+  return res.json();
+}
+
+/** Three short ideas for what could happen in the picture. */
+export async function getMagicIdeas(photoId: string): Promise<string[]> {
+  const res = await magicFetch('/api/magic/ideas', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ photoId }),
+  });
+  return ((await res.json()) as { ideas: string[] }).ideas;
+}
+
+export interface MagicJob {
+  id: string;
+  photoId: string;
+  wish: string;
+  seconds: number;
+  status: 'making' | 'done' | 'failed';
+  /** The library video, once status is 'done'. */
+  videoId?: string;
+  errorCode?: MagicErrorCode;
+  createdAt: number;
+}
+
+/** Starts a loop. The tablet charges the estimate against the month's allowance straight away. */
+export async function startMagicVideo(req: { photoId: string; wish: string; seconds: number; templates: string[] }): Promise<{ jobId: string; budget: MagicBudget }> {
+  const res = await magicFetch('/api/magic/videos', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  return res.json();
+}
+
+export async function getMagicJobs(): Promise<MagicJob[]> {
+  return (await magicFetch('/api/magic/jobs')).json();
+}
+
 /** Resolves a saved page's frame picks to playable URLs. */
 export function resolveVideos(page: SavedPage, library: LibraryVideo[]): Record<string, string | undefined> {
   const byId = new Map(library.map((v) => [v.id, v.status === 'ready' ? v.url : undefined]));

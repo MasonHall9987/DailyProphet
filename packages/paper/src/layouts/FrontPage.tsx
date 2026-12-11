@@ -69,7 +69,7 @@ export const frontPage: LayoutDef = {
   id: 'front-page',
   name: 'Front Page',
   blurb: 'A big exclusive with one wide photo.',
-  frames: [{ id: 'photo', label: 'Main photo', hint: 'Wide videos fit best' }],
+  frames: [{ id: 'photo', label: 'Main photo', hint: 'Wide videos fit best', aspect: 650 / 440 }],
   textSlots: [
     { id: 'promo', label: 'Competition box', maxLength: 50, default: 'WIN A NIGHT IN TRANSILVANIA' },
     { id: 'edition', label: 'Edition line', maxLength: 24, default: 'FIRST EDITION' },

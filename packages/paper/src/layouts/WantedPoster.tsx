@@ -22,7 +22,7 @@ export const wantedPoster: LayoutDef = {
   id: 'wanted-poster',
   name: 'Wanted Poster',
   blurb: 'One big portrait video, like a Ministry notice.',
-  frames: [{ id: 'photo', label: 'Photo', hint: 'Portrait videos fit best' }],
+  frames: [{ id: 'photo', label: 'Photo', hint: 'Portrait videos fit best', aspect: 940 / 820 }],
   textSlots: [
     { id: 'title', label: 'Headline', maxLength: 40, default: 'HAVE YOU SEEN THIS WITCH?' },
     { id: 'caution', label: 'Caution line', maxLength: 50, default: 'APPROACH WITH EXTREME KINDNESS!' },

@@ -2,25 +2,49 @@ import { LAYOUTS, resolveText, validateState, type PaperState } from '@dp/paper'
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getLibrary, getState, resolveVideos, type LibraryVideo } from './api';
+import { PageSlot, type TurnHandle } from './pageTurn';
 import { currentSlot, type ShuffleDeck } from './rotation';
 
-/** Each half of a page turn: the old page swings away, then the new one swings in. */
-const TURN_HALF_MS = 450;
-/** The dark desk the page turns over. */
+/** Shown only before the first page appears. */
 const DESK = '#2b1d10';
 
-type Turn = 'idle' | 'out' | 'in';
+/** The next page is mounted this long before the switch, so its videos are already playing under the current page. */
+const PRELOAD_MS = 5000;
+/** Never hold a turn longer than this waiting for the new page's videos to be ready. */
+const READY_TIMEOUT_MS = 2500;
+
+type Phase = 'idle' | 'waiting' | 'turning';
+/** Two stacked sheets. The one at `top` is the live page; the other holds the page lying under it. */
+interface Layers {
+  ids: [string | null, string | null];
+  top: 0 | 1;
+}
+
+function useViewport() {
+  const read = () => ({ w: window.innerWidth, h: window.innerHeight });
+  const [size, setSize] = useState(read);
+  useEffect(() => {
+    const onResize = () => setSize(read());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return size;
+}
 
 function Display() {
   const [state, setState] = useState<PaperState | null>(null);
   const [library, setLibrary] = useState<LibraryVideo[]>([]);
   /** The page that should be on screen now, from the clock. */
   const [targetId, setTargetId] = useState<string | null>(null);
-  /** The page that is mounted. Only this page's videos play; it follows the target through a fade. */
-  const [shownId, setShownId] = useState<string | null>(null);
-  const [turn, setTurn] = useState<Turn>('idle');
+  /** The page that comes next, set shortly before the switch so it can be mounted and playing underneath. */
+  const [upcomingId, setUpcomingId] = useState<string | null>(null);
+  const [layers, setLayers] = useState<Layers>({ ids: [null, null], top: 0 });
+  const [phase, setPhase] = useState<Phase>('idle');
   const deck = useRef<ShuffleDeck | null>(null);
-  const shownRef = useRef<string | null>(null);
+  const slots = useRef<Array<TurnHandle | null>>([null, null]);
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
+  const { w, h } = useViewport();
 
   useEffect(() => {
     getState().then(setState);
@@ -38,12 +62,21 @@ function Display() {
   useEffect(() => {
     if (!state) return;
     let timer: number | undefined;
+    let preload: number | undefined;
     const tick = () => {
       window.clearTimeout(timer);
+      window.clearTimeout(preload);
       const now = Date.now();
       const slot = currentSlot(state, now, deck);
       setTargetId(slot.pageId);
-      if (slot.nextAt !== null) timer = window.setTimeout(tick, Math.max(slot.nextAt - now, 0) + 50);
+      setUpcomingId(null);
+      if (slot.nextAt === null) return;
+      timer = window.setTimeout(tick, Math.max(slot.nextAt - now, 0) + 50);
+      const next = currentSlot(state, slot.nextAt + 50, deck).pageId;
+      if (next === slot.pageId) return;
+      const lead = slot.nextAt - now - PRELOAD_MS;
+      if (lead <= 0) setUpcomingId(next);
+      else preload = window.setTimeout(() => setUpcomingId(next), lead);
     };
     tick();
     const onVisible = () => {
@@ -52,36 +85,71 @@ function Display() {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(preload);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [state]);
 
-  // Turn the page: the old one swings away, the new one is mounted and swings in. Only one
-  // page (and so one set of videos) is mounted at a time. The first page appears without a turn.
+  // Decide what is mounted. The live page sits on top; the page that comes next is mounted
+  // underneath before it is needed. The first page after a reload appears without a turn.
   useEffect(() => {
-    if (targetId === null) return;
-    if (targetId === shownRef.current) {
-      setTurn('idle'); // the target flipped back mid-turn
+    if (!state || targetId === null || phase === 'turning') return;
+    const known = (id: string | null) => id !== null && state.pages.some((p) => p.id === id);
+    const { ids, top } = layers;
+    const live = ids[top];
+    const under = ids[1 - top];
+    const put = (liveId: string | null, underId: string | null) =>
+      setLayers((l) => {
+        const next: [string | null, string | null] = [l.ids[0], l.ids[1]];
+        next[l.top] = liveId;
+        next[1 - l.top] = underId;
+        return { ids: next, top: l.top };
+      });
+    if (!known(live)) {
+      put(targetId, null);
       return;
     }
-    if (shownRef.current === null) {
-      shownRef.current = targetId;
-      setShownId(targetId);
+    if (live === targetId) {
+      const want = upcomingId !== null && upcomingId !== live && known(upcomingId) ? upcomingId : null;
+      if (under !== want) put(live, want);
+      if (phase === 'waiting') setPhase('idle'); // the target flipped back before the turn began
       return;
     }
-    setTurn('out');
-    let done: number | undefined;
-    const swap = window.setTimeout(() => {
-      shownRef.current = targetId;
-      setShownId(targetId);
-      setTurn('in');
-      done = window.setTimeout(() => setTurn('idle'), TURN_HALF_MS);
-    }, TURN_HALF_MS);
-    return () => {
-      window.clearTimeout(swap);
-      window.clearTimeout(done);
+    if (under !== targetId) {
+      put(live, targetId);
+      return;
+    }
+    if (phase === 'idle') setPhase('waiting');
+  }, [state, targetId, upcomingId, layers, phase]);
+
+  // Turn the page once the page underneath has its videos ready (at once if it was mounted early).
+  useEffect(() => {
+    if (phase !== 'waiting') return;
+    let poll: number | undefined;
+    const started = Date.now();
+    const go = () => {
+      const { top } = layersRef.current;
+      const under = slots.current[1 - top];
+      const lid = slots.current[top];
+      if (!under || !lid) return;
+      if (!under.ready() && Date.now() - started < READY_TIMEOUT_MS) {
+        poll = window.setTimeout(go, 80);
+        return;
+      }
+      setPhase('turning');
+      lid.turn().then(() => {
+        // The page that was underneath is now the live one; the turned sheet is emptied.
+        setLayers((l) => {
+          const ids: [string | null, string | null] = [l.ids[0], l.ids[1]];
+          ids[l.top] = null;
+          return { ids, top: (1 - l.top) as 0 | 1 };
+        });
+        setPhase('idle');
+      });
     };
-  }, [targetId]);
+    go();
+    return () => window.clearTimeout(poll);
+  }, [phase]);
 
   // After the screen has been off (the sleep schedule) the browser may leave the looping
   // videos paused; start them again as soon as the page is visible.
@@ -94,37 +162,19 @@ function Display() {
   }, []);
 
   if (!state) return null;
-  // If the mounted page was deleted before the fade ends, show what should be on instead.
-  const page = state.pages.find((p) => p.id === shownId) ?? state.pages.find((p) => p.id === targetId) ?? state.pages[0];
-  const layout = page && LAYOUTS.find((l) => l.id === page.layoutId);
-  if (!page || !layout) return null;
   return (
-    <div style={{ width: '100%', height: '100%', background: DESK, perspective: '2200px', overflow: 'hidden' }}>
-      <div
-        style={{
-          position: 'relative',
-          width: '100%',
-          height: '100%',
-          transformOrigin: 'left center',
-          backfaceVisibility: 'hidden',
-          willChange: turn === 'idle' ? undefined : 'transform',
-          animation:
-            turn === 'idle' ? undefined : `dp-turn-${turn} ${TURN_HALF_MS}ms ${turn === 'out' ? 'ease-in' : 'ease-out'} both`,
-        }}
-      >
-        <layout.Component key={page.id} text={resolveText(layout, page)} videos={resolveVideos(page, library)} />
-        {turn === 'idle' ? null : (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              pointerEvents: 'none',
-              background: 'linear-gradient(90deg, rgba(20,10,0,0.15), rgba(20,10,0,0.85))',
-              animation: `dp-shade-${turn} ${TURN_HALF_MS}ms ${turn === 'out' ? 'ease-in' : 'ease-out'} both`,
-            }}
-          />
-        )}
-      </div>
+    <div style={{ position: 'relative', width: '100%', height: '100%', background: DESK, overflow: 'hidden' }}>
+      {([0, 1] as const).map((i) => {
+        const page = state.pages.find((p) => p.id === layers.ids[i]);
+        const layout = page && LAYOUTS.find((l) => l.id === page.layoutId);
+        return (
+          <PageSlot key={i} ref={(el) => void (slots.current[i] = el)} w={w} h={h} z={i === layers.top ? 2 : 1}>
+            {page && layout ? (
+              <layout.Component key={page.id} text={resolveText(layout, page)} videos={resolveVideos(page, library)} />
+            ) : null}
+          </PageSlot>
+        );
+      })}
     </div>
   );
 }

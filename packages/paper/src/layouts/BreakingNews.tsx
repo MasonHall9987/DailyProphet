@@ -56,7 +56,7 @@ export const breakingNews: LayoutDef = {
   id: 'breaking-news',
   name: 'Breaking News',
   blurb: 'Stark black-and-white, one photo, loud headline.',
-  frames: [{ id: 'photo', label: 'Main photo', hint: 'Wide videos fit best' }],
+  frames: [{ id: 'photo', label: 'Main photo', hint: 'Wide videos fit best', aspect: 640 / 500 }],
   textSlots: [
     { id: 'promo', label: 'Competition box', maxLength: 40, default: 'WIN 10,000 GALLEONS OF COFFEE' },
     { id: 'tag', label: 'Tag', maxLength: 14, default: 'EXCLUSIVE' },
