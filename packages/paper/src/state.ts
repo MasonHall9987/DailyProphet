@@ -5,7 +5,8 @@ const PAGE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
 export const MAX_PAGES = 50;
 export const MAX_PAGE_NAME = 60;
-export const MIN_ROTATE_MINUTES = 1;
+/** 15 seconds; intervals are kept to whole quarter minutes. */
+export const MIN_ROTATE_MINUTES = 0.25;
 export const MAX_ROTATE_MINUTES = 1440;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -116,7 +117,7 @@ function cleanRotate(raw: unknown, pageIds: Set<string>, base: RotateSettings): 
   if (!isRecord(raw)) return { ...base, pageIds: base.pageIds.filter((id) => pageIds.has(id)) };
   const minutes =
     typeof raw.minutes === 'number' && Number.isFinite(raw.minutes)
-      ? Math.min(MAX_ROTATE_MINUTES, Math.max(MIN_ROTATE_MINUTES, Math.round(raw.minutes)))
+      ? Math.min(MAX_ROTATE_MINUTES, Math.max(MIN_ROTATE_MINUTES, Math.round(raw.minutes * 4) / 4))
       : base.minutes;
   const ids = Array.isArray(raw.pageIds)
     ? [...new Set(raw.pageIds.filter((id): id is string => typeof id === 'string' && pageIds.has(id)))]

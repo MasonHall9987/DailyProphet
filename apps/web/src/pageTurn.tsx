@@ -13,6 +13,13 @@ export interface TurnHandle {
   turn(): Promise<void>;
   /** True once every video on this page has enough data to play. */
   ready(): boolean;
+  /**
+   * Where the page's longest video is in its loop, in seconds, or null when the page has no
+   * playing video of known length.
+   */
+  loop(): { t: number; remaining: number } | null;
+  /** Start every video on this page again from its first frame. */
+  restart(): void;
 }
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -58,6 +65,20 @@ export const PageSlot = forwardRef<TurnHandle, { w: number; h: number; z: number
       ready() {
         const videos = Array.from(root.current?.querySelectorAll('video') ?? []);
         return videos.every((v) => v.readyState >= 3);
+      },
+      loop() {
+        const videos = Array.from(root.current?.querySelectorAll('video') ?? []).filter(
+          (v) => Number.isFinite(v.duration) && v.duration > 0 && !v.paused,
+        );
+        const main = videos.sort((a, b) => b.duration - a.duration)[0];
+        if (!main) return null;
+        return { t: main.currentTime, remaining: (main.duration - main.currentTime) / (main.playbackRate || 1) };
+      },
+      restart() {
+        root.current?.querySelectorAll('video').forEach((v) => {
+          v.currentTime = 0;
+          void v.play().catch(() => undefined);
+        });
       },
       turn() {
         reset();

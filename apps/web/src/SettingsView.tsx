@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { errorText, type Ctx } from './ctx';
 
 const INTERVALS: Array<[number, string]> = [
+  [0.25, '15 seconds'],
   [1, '1 minute'],
   [5, '5 minutes'],
   [10, '10 minutes'],
@@ -30,7 +31,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
 
   const intervals = INTERVALS.some(([m]) => m === rotate.minutes)
     ? INTERVALS
-    : [...INTERVALS, [rotate.minutes, `${rotate.minutes} minutes`] as [number, string]].sort((a, b) => a[0] - b[0]);
+    : [...INTERVALS, [rotate.minutes, rotate.minutes < 1 ? `${rotate.minutes * 60} seconds` : `${rotate.minutes} minutes`] as [number, string]].sort((a, b) => a[0] - b[0]);
   const chosen = new Set(rotate.pageIds);
 
   return (
@@ -84,6 +85,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
               </label>
             ))}
             {rotate.pageIds.length < 2 ? <p className="c-note">Pick at least two pages, or the tablet keeps showing one.</p> : null}
+            <p className="c-note">A page turns only once its video has played to the end, so a page can stay a little longer than this.</p>
             {rotate.order === 'in-order' ? <p className="c-note">In order follows the order on the pages list (use the arrows there).</p> : null}
           </>
         ) : (

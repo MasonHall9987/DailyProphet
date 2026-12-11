@@ -3,7 +3,7 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getLibrary, getState, resolveVideos, type LibraryVideo } from './api';
 import { PageSlot, type TurnHandle } from './pageTurn';
-import { currentSlot, type ShuffleDeck } from './rotation';
+import { intervalMs, pageAtStep, rotationKey, rotationList, stepsSince, type ShuffleDeck } from './rotation';
 
 /** Shown only before the first page appears. */
 const DESK = '#2b1d10';
@@ -12,6 +12,8 @@ const DESK = '#2b1d10';
 const PRELOAD_MS = 5000;
 /** Never hold a turn longer than this waiting for the new page's videos to be ready. */
 const READY_TIMEOUT_MS = 2500;
+/** Never keep a page longer than this past its time waiting for its video to reach the end. */
+const MAX_LOOP_WAIT_MS = 60_000;
 
 type Phase = 'idle' | 'waiting' | 'turning';
 /** Two stacked sheets. The one at `top` is the live page; the other holds the page lying under it. */
@@ -41,6 +43,8 @@ function Display() {
   const [layers, setLayers] = useState<Layers>({ ids: [null, null], top: 0 });
   const [phase, setPhase] = useState<Phase>('idle');
   const deck = useRef<ShuffleDeck | null>(null);
+  /** Where the display is in the rotation; `key` changes when Mom changes the rotation or shows a page. */
+  const seq = useRef<{ key: string; step: number } | null>(null);
   const slots = useRef<Array<TurnHandle | null>>([null, null]);
   const layersRef = useRef(layers);
   layersRef.current = layers;
@@ -57,38 +61,62 @@ function Display() {
     return () => es.close();
   }, []);
 
-  // Work out the page from the clock, and wake up at the next switch. Redone when the state
-  // changes (SSE) and when the page becomes visible again after the screen slept.
+  // Which page should be live. Without rotation it is the page last sent. When the rotation
+  // starts or changes (or Mom shows a page), the position comes from the clock, so a reload
+  // lands about right; after that the display moves on one step at a time (below).
   useEffect(() => {
     if (!state) return;
-    let timer: number | undefined;
-    let preload: number | undefined;
-    const tick = () => {
-      window.clearTimeout(timer);
-      window.clearTimeout(preload);
-      const now = Date.now();
-      const slot = currentSlot(state, now, deck);
-      setTargetId(slot.pageId);
+    const list = rotationList(state);
+    if (!list) {
+      seq.current = null;
+      setTargetId(state.showing.pageId);
       setUpcomingId(null);
-      if (slot.nextAt === null) return;
-      timer = window.setTimeout(tick, Math.max(slot.nextAt - now, 0) + 50);
-      const next = currentSlot(state, slot.nextAt + 50, deck).pageId;
-      if (next === slot.pageId) return;
-      const lead = slot.nextAt - now - PRELOAD_MS;
-      if (lead <= 0) setUpcomingId(next);
-      else preload = window.setTimeout(() => setUpcomingId(next), lead);
-    };
-    tick();
-    const onVisible = () => {
-      if (!document.hidden) tick();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearTimeout(timer);
-      window.clearTimeout(preload);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
+      return;
+    }
+    const key = rotationKey(state, list);
+    if (seq.current?.key !== key) {
+      seq.current = { key, step: stepsSince(state, Date.now()) };
+      setUpcomingId(null);
+    }
+    setTargetId(pageAtStep(state, list, seq.current.step, deck));
   }, [state]);
+
+  // Move on once the live page has had its time AND its video has played to the end of its
+  // loop, so a page never turns in the middle of a clip. The next page is mounted underneath
+  // a little early so its videos are ready.
+  const liveId = layers.ids[layers.top];
+  useEffect(() => {
+    const s = seq.current;
+    const list = state ? rotationList(state) : null;
+    if (!state || !list || !s || phase !== 'idle' || liveId === null || liveId !== targetId) return;
+    const next = pageAtStep(state, list, s.step + 1, deck);
+    const every = intervalMs(state);
+    let poll: number | undefined;
+    const advance = () => {
+      if (seq.current?.key !== s.key) return;
+      seq.current = { key: s.key, step: s.step + 1 };
+      setTargetId(next);
+    };
+    const preload = window.setTimeout(() => setUpcomingId(next), Math.max(every - PRELOAD_MS, 0));
+    const due = window.setTimeout(() => {
+      const started = Date.now();
+      let lastT: number | null = null;
+      const check = () => {
+        const info = slots.current[layersRef.current.top]?.loop() ?? null;
+        if (!info || Date.now() - started > MAX_LOOP_WAIT_MS) return advance();
+        // At the very end, or it has just gone round to the start again.
+        if (info.remaining <= 0.05 || (lastT !== null && info.t < lastT - 0.25)) return advance();
+        lastT = info.t;
+        poll = window.setTimeout(check, Math.min(Math.max(info.remaining * 1000 - 40, 15), 500));
+      };
+      check();
+    }, every);
+    return () => {
+      window.clearTimeout(preload);
+      window.clearTimeout(due);
+      window.clearTimeout(poll);
+    };
+  }, [state, liveId, targetId, phase]);
 
   // Decide what is mounted. The live page sits on top; the page that comes next is mounted
   // underneath before it is needed. The first page after a reload appears without a turn.
@@ -137,6 +165,9 @@ function Display() {
         return;
       }
       setPhase('turning');
+      // The new page's videos start from their first frame as it is uncovered, so each one
+      // plays through before the page can turn again.
+      under.restart();
       lid.turn().then(() => {
         // The page that was underneath is now the live one; the turned sheet is emptied.
         setLayers((l) => {

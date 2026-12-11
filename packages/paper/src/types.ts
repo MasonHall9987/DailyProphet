@@ -60,7 +60,7 @@ export type RotateOrder = 'in-order' | 'shuffle';
 
 export interface RotateSettings {
   enabled: boolean;
-  /** Minutes between pages, 1 to 1440. */
+  /** Least time each page stays, in minutes: 0.25 (15 s) to 1440, in quarter minutes. */
   minutes: number;
   order: RotateOrder;
   /** Which pages rotate, in this order (the order matters for "in order"). */

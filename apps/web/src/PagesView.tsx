@@ -4,7 +4,7 @@ import { getMagicBudget, type MagicBudget } from './api';
 import { errorText, type Ctx } from './ctx';
 import { MagicPageWizard } from './MagicPageWizard';
 import { freshName } from './pageNames';
-import { currentSlot, describeRotation, rotationList } from './rotation';
+import { describeRotation, rotationList } from './rotation';
 
 /** A small picture of a page. Videos are left out so a long list stays light. */
 function Thumb({ page, layout }: { page: SavedPage; layout: LayoutDef }) {
@@ -20,7 +20,6 @@ export function PagesView({ ctx }: { ctx: Ctx }) {
   const { state } = ctx;
   const [choosing, setChoosing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
   // "Make a new page" only appears when the tablet has its keys; null until we know.
   const [magic, setMagic] = useState<MagicBudget | null>(null);
   const [making, setMaking] = useState(false);
@@ -28,15 +27,11 @@ export function PagesView({ ctx }: { ctx: Ctx }) {
     getMagicBudget().then((b) => setMagic(b.available ? b : null), () => setMagic(null));
   }, []);
 
-  // The "Showing now" badge follows the clock when pages rotate in order.
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 5000);
-    return () => clearInterval(t);
-  }, []);
-
+  // While pages rotate, each turns when its video finishes, so only the tablet knows which is
+  // up; the status line says it is rotating instead.
   const list = rotationList(state);
   const shuffling = list !== null && state.rotate.order === 'shuffle';
-  const onScreen = shuffling ? null : currentSlot(state, now, { current: null }).pageId;
+  const onScreen = list ? null : state.showing.pageId;
   const rotating = state.rotate.enabled ? new Set(state.rotate.pageIds) : null;
 
   const run = (job: Promise<unknown>, done?: string) =>

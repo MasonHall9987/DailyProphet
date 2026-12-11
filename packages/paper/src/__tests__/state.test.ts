@@ -77,7 +77,7 @@ describe('validateState', () => {
     });
     expect(s.rotate).toEqual({ enabled: true, minutes: 1440, order: 'in-order', pageIds: ['b', 'a'] });
     expect(withPages([page()], { rotate: { enabled: true, minutes: 0, order: 'shuffle', pageIds: [] } }).rotate).toMatchObject({
-      minutes: 1,
+      minutes: 0.25,
       order: 'shuffle',
       pageIds: [],
     });
