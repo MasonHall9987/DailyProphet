@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import expo.modules.kioskserver.magic.Budget
-import expo.modules.kioskserver.magic.ClaudeClient
+import expo.modules.kioskserver.magic.FalWriter
 import expo.modules.kioskserver.magic.FalClient
 import expo.modules.kioskserver.magic.KeystoreSealer
 import expo.modules.kioskserver.magic.MagicLog
@@ -66,7 +66,7 @@ class KioskServerModule : Module() {
       val maker =
         MagicService(
           magicDir, magicSettings, magicBudget,
-          FalClient(magicSettings::falKey, http, magicLog), ClaudeClient(magicSettings::anthropicKey, http, magicLog),
+          FalClient(magicSettings::falKey, http, magicLog), FalWriter(magicSettings::falKey, http, magicLog),
           service, log = magicLog,
         )
       magic = maker
@@ -105,7 +105,6 @@ class KioskServerModule : Module() {
       val b = magicBudget.snapshot()
       mapOf(
         "fal" to (magicSettings.falKey() != null),
-        "anthropic" to (magicSettings.anthropicKey() != null),
         "capCents" to b.capCents,
         "spentCents" to b.spentCents,
         "month" to b.month,
@@ -113,9 +112,9 @@ class KioskServerModule : Module() {
     }
 
     /** Null leaves a part as it is, an empty key removes it. */
-    AsyncFunction("setMagicSettings") { fal: String?, anthropic: String?, capCents: Int? ->
+    AsyncFunction("setMagicSettings") { fal: String?, capCents: Int? ->
       try {
-        magicSettings.update(fal, anthropic, capCents)
+        magicSettings.update(fal, capCents)
       } catch (e: IllegalArgumentException) {
         throw CodedException(e.message ?: "That didn't work")
       }

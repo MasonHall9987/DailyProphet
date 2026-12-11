@@ -11,7 +11,7 @@ class HttpReply(val code: Int, val body: ByteArray) {
   val ok get() = code in 200..299
 }
 
-/** Where fal.ai and Anthropic are reached through; a fake in tests. */
+/** Where fal.ai is reached through; a fake in tests. */
 interface HttpTransport {
   /** Throws [IOException] when the network is unreachable or times out. */
   fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray? = null): HttpReply

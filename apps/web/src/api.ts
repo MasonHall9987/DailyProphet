@@ -85,7 +85,7 @@ export async function patchVideo(id: string, change: { templates?: string[]; nam
 
 /** What the tablet knows about moving photos: whether they're switched on, and the monthly allowance. */
 export interface MagicBudget {
-  /** False when the tablet has no fal / Anthropic keys set: the feature is hidden. */
+  /** False when the tablet has no fal.ai key set: the feature is hidden. */
   available: boolean;
   /** "2026-12": the month the spending below counts. */
   month: string;
@@ -157,7 +157,7 @@ export async function uploadMagicPhoto(photo: Blob, aspect: number): Promise<{ p
 }
 
 /**
- * Three short ideas from Claude, looking at the picture(s). kind 'motion' is what could happen in
+ * Three short ideas from the writer (Claude, via fal.ai), looking at the picture(s). kind 'motion' is what could happen in
  * one picture; 'page' is what a whole newspaper page could be about.
  */
 export async function getMagicIdeas(photoIds: string[], kind: 'motion' | 'page', layoutName?: string): Promise<string[]> {

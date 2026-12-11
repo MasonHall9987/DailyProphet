@@ -49,21 +49,21 @@ Mom can make a whole page scene by scene:
 1. Pick a template by its example page.
 2. For each frame, add a picture (shown in place on the page) and say what should happen in it. Choose a length
    from 5 to 10 seconds.
-3. Read the exact video prompt Claude wrote for each picture, and change it with a follow-up if she wants.
+3. Read the exact video prompt the writer (Claude) wrote for each picture, and change it with a follow-up if she wants.
 4. The words are written and the loops are started. The page opens in the editor, where each frame shows a waving
    wand until its loop drops in.
 
 In the editor, "✨ Change the words" revises the whole page's text, the ✨ Rewrite buttons redo single fields, and
 "🪄 Remake this scene" (or "✨ Make a moving photo" for any frame) makes a new loop the same way, starting from the
-same picture and words. The buttons are hidden until both keys below are set.
+same picture and words. The buttons are hidden until the fal.ai key below is set.
 
 **Example pages.** Every template has a default page: the starter page whose id is the template's id. It is what
 "Make a new page" shows for that template, so set it up with the template's best loops and words. It can be edited
 but not deleted, and it is put back if it goes missing.
 
 **How it works.** The control page crops each picture to the frame's shape and sends it to the tablet
-(`/api/magic/*` in `PaperServer.kt`, mirrored by `mockApi.ts`). The tablet asks Claude (`claude-haiku-5-5`, with the
-picture) for ideas, for the page text, and to turn each wish into a prompt that keeps the video loop-safe (still
+(`/api/magic/*` in `PaperServer.kt`, mirrored by `mockApi.ts`). The tablet asks Claude (`anthropic/claude-haiku-5.5`, reached through fal.ai's OpenAI-compatible OpenRouter
+endpoint with the same fal.ai key, with the picture) for ideas, for the page text, and to turn each wish into a prompt that keeps the video loop-safe (still
 camera, gentle motion, nothing enters or leaves, no cuts). Mom sees and approves that prompt before anything is made.
 It then sends the same picture as **start and end frame** to fal.ai's
 Wan 3.0 (`alibaba/wan-3.0/image-to-video`, 480p) so the loop closes on itself. The finished video goes through the
@@ -71,29 +71,30 @@ normal upload path (shrunk if needed, thumbnailed, tagged for the page's templat
 choice of Wan 3.0 came from `scripts/loop-spike.ts`: it was the only model tested whose loop had no visible jump.
 
 **Setup (once, on the tablet).**
-1. Make a key at fal.ai (Dashboard, Keys) and an API key at console.anthropic.com.
-2. Easiest: put the keys in the repo's `.env` (copy `.env.example`; it is git-ignored) as `FAL_KEY=`,
-   `ANTHROPIC_API_KEY=` and optionally `MONTHLY_CAP_DOLLARS=`, then `pnpm sync-web` and install the app (below). The
-   build ships them inside the app and the tablet moves them into its encrypted store on first launch (and again
-   whenever `.env` changes). They sit in plain text in the app file on your Mac and the tablet, so don't share the
+1. Make a key at fal.ai (Dashboard, Keys). It is the only key: it makes the videos and the writing.
+2. Easiest: put the key in the repo's `.env` (copy `.env.example`; it is git-ignored) as `FAL_KEY=`
+   and optionally `MONTHLY_CAP_DOLLARS=`, then `pnpm sync-web` and install the app (below). The
+   build ships it inside the app and the tablet moves it into its encrypted store on first launch (and again
+   whenever `.env` changes). It sits in plain text in the app file on your Mac and the tablet, so don't share the
    built app. Or on the tablet tap the top-left corner five times, enter the PIN, choose **Moving photos**, and type
-   or paste both keys. They are stored encrypted with a key held in the Android Keystore and are never sent to a browser: the
-   control page only learns whether they are set.
+   or paste the key. It is stored encrypted with a key held in the Android Keystore and is never sent to a browser: the
+   control page only learns whether it is set.
    Typing 100 characters is slow; instead tap the field on the tablet and run, from your computer,
    `adb shell input text 'THE_KEY'` (keep the key out of shell history, for example by reading it from a file).
 3. Set the **monthly limit** on the same screen (default $15, steps of $5). The tablet enforces it itself: before
    anything is sent it writes the cost to a ledger (`filesDir/dp/magic/budget.json`) and refuses when the month's total
    would pass the limit; a whole page is charged all at once or not at all. Failed jobs that fal.ai never billed are
    refunded; a timeout (15 minutes) is not.
-4. **Also set a hard spending limit in the fal.ai dashboard** (and in the Anthropic console). The tablet's limit
+4. **Also set a hard spending limit in the fal.ai dashboard**. The tablet's limit
    protects against Mom's clicks; the dashboard limit protects against bugs and a lost tablet.
 
 **Cost.** A loop costs 5 cents a second, so 25 cents for 5 seconds up to 50 cents for 10 seconds, chosen per
 picture. Writing or changing a scene's prompt, or the page's words, is about 1 cent each time. A one-picture page at
 5 seconds is about 27 cents all in, and Feature Story (two pictures) about 53 cents. Remaking a scene costs again.
 
-**Privacy.** Pictures she adds here are sent to fal.ai (to make the video) and to Anthropic (so Claude can describe
-what moves), along with what she types. Nothing is sent unless she presses the button, and nothing is kept by the
+**Privacy.** Pictures she adds here are sent to fal.ai (to make the video, and so Claude can describe what moves; fal.ai
+passes the writing requests through OpenRouter to Anthropic's Claude, with fal's storage of them switched off),
+along with what she types. Nothing is sent unless she presses the button, and nothing is kept by the
 tablet beyond her pictures (deleted after 14 days) and the videos.
 
 Jobs survive a restart (`filesDir/dp/magic/jobs.json`): the tablet keeps waiting for videos fal.ai has already

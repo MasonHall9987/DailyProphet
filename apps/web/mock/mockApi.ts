@@ -9,8 +9,8 @@ import type { Plugin } from 'vite';
  *
  * "Make a moving photo" is faked here with canned ideas, prompts and words, and a sample clip after ~15 s, so the wizard
  * can be built and tried without spending money. Dev switches (open in a browser tab, or curl):
- *   /api/mock/magic?keys=0         pretend no keys are set (the button disappears)
- *   /api/mock/magic?keys=1         keys are set again
+ *   /api/mock/magic?keys=0         pretend the fal.ai key isn't set (the button disappears)
+ *   /api/mock/magic?keys=1         the key is set again
  *   /api/mock/magic?spent=1450     cents already spent this month (the cap is $15), e.g. to hit the cap
  *   /api/mock/magic?cap=300        the monthly cap in cents
  *   /api/mock/magic?offline=1      the tablet has no internet (starting a clip answers 'offline')
@@ -89,7 +89,7 @@ export function mockApi(): Plugin {
     const cut = text.slice(0, max);
     return (cut.includes(' ') ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[,;:\s]+$/, '');
   };
-  /** Canned stand-in for Claude: plausible, in each slot's style and length, built from the idea. */
+  /** Canned stand-in for the writer (Claude via fal.ai): plausible, in each slot's style and length, built from the idea. */
   const fakeWords = (idea: string, slots: Array<{ id: string; label: string; maxLength: number; multiline: boolean; example: string }>) => {
     const out: Record<string, string> = {};
     let n = Math.floor(Math.random() * FILLER.length); // a rewrite should differ from the last go
@@ -172,7 +172,7 @@ export function mockApi(): Plugin {
             const photoId = photoIds[0]!;
             const pick =
               kind === 'page' ? CANNED_PAGE_IDEAS : CANNED_IDEAS[[...photoId].reduce((a, c) => a + c.charCodeAt(0), 0) % CANNED_IDEAS.length]!;
-            setTimeout(() => json(200, { ideas: pick }), 1200); // Claude takes a moment to look
+            setTimeout(() => json(200, { ideas: pick }), 1200); // the writer takes a moment to look
           });
           return;
         }
@@ -191,7 +191,7 @@ export function mockApi(): Plugin {
             magic.spentCents += WORDS_CENTS;
             const change = j.change?.trim();
             const text = fakeWords(change ? `${j.idea.trim().split('\n')[0]} (${change})` : j.idea.trim().split('\n')[0]!, j.slots);
-            setTimeout(() => json(200, { text, budget: magicBudget() }), 1500); // Claude takes a moment to write
+            setTimeout(() => json(200, { text, budget: magicBudget() }), 1500); // the writer takes a moment to write
           });
           return;
         }

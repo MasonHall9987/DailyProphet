@@ -31,7 +31,7 @@ if (existsSync(envFile)) {
   }
   const seed = {};
   if (env.FAL_KEY) seed.fal = env.FAL_KEY;
-  if (env.ANTHROPIC_API_KEY) seed.anthropic = env.ANTHROPIC_API_KEY;
+  if (env.ANTHROPIC_API_KEY) console.log('ANTHROPIC_API_KEY in .env is no longer used (the fal.ai key does it all); you can delete that line.');
   if (env.MONTHLY_CAP_DOLLARS) seed.capCents = Math.round(Number(env.MONTHLY_CAP_DOLLARS) * 100);
   if (Object.keys(seed).length > 0) {
     writeFileSync(seedFile, JSON.stringify(seed));

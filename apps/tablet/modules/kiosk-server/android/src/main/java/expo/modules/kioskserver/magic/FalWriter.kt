@@ -7,7 +7,7 @@ import org.json.JSONObject
 /** One text slot of a page template, as the control page describes it. */
 data class WordSlot(val id: String, val label: String, val maxLength: Int, val multiline: Boolean, val example: String)
 
-/** The writing and the looking. One real implementation ([ClaudeClient]); a fake in tests. */
+/** The writing and the looking. One real implementation ([FalWriter]); a fake in tests. */
 interface Writer {
   /** Three short ideas for [photos]: `motion` (what could gently move) or `page` (what the page could be about). */
   fun ideas(photos: List<ByteArray>, kind: String, layoutName: String?): List<String>
@@ -23,11 +23,11 @@ interface Writer {
 }
 
 /**
- * Claude Haiku 5.5 over the plain Messages API. Raw HTTP rather than the Java SDK: this runs inside
- * an Android app where the SDK's Jackson/OkHttp reflection is a risk under R8, fal.ai has no SDK to
- * mix it with, and the three requests are tiny. Everything is one request shape ([ask]).
+ * Claude Haiku 5.5 reached through fal.ai's OpenAI-compatible OpenRouter endpoint, so the one fal.ai key
+ * is all that is needed. Raw HTTP rather than an SDK: this runs inside an Android app where an SDK's
+ * reflection is a risk under R8, and the three requests are tiny. Everything is one request shape ([ask]).
  */
-class ClaudeClient(
+class FalWriter(
   private val key: () -> String?,
   private val http: HttpTransport,
   private val log: MagicLog = MagicLog {},
@@ -43,7 +43,13 @@ class ClaudeClient(
         "This picture will become a short looping moving photograph. Suggest three different, short ideas for what could gently move in it " +
           "(for example steam rising, a flame flickering, hair stirring in a breeze). Each idea is one plain sentence of at most 12 words, based on what you can see."
       }
-    val text = ask(IDEAS_SYSTEM, photos, "$task\nReply with only JSON: {\"ideas\": [\"...\", \"...\", \"...\"]}", 600)
+    val schema =
+      JSONObject()
+        .put("type", "object")
+        .put("properties", JSONObject().put("ideas", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string"))))
+        .put("required", JSONArray().put("ideas"))
+        .put("additionalProperties", false)
+    val text = ask(IDEAS_SYSTEM, photos, "$task\nReply with only JSON: {\"ideas\": [\"...\", \"...\", \"...\"]}", 600, "ideas" to schema)
     val arr = jsonObject(text).optJSONArray("ideas") ?: throw MagicException.failed("No ideas came back")
     val ideas = (0 until arr.length()).map { arr.optString(it).trim().take(120) }.filter { it.isNotEmpty() }.take(3)
     if (ideas.isEmpty()) throw MagicException.failed("No ideas came back")
@@ -67,7 +73,15 @@ class ClaudeClient(
       prompt.append("This is what is there now; write something clearly different:\n").append(JSONObject(current as Map<*, *>).toString(1)).append("\n")
     }
     prompt.append("Reply with only one JSON object whose keys are the slot ids and whose values are the text.")
-    val text = ask(WORDS_SYSTEM, emptyList(), prompt.toString(), 1800)
+    val props = JSONObject()
+    for (sl in slots) props.put(sl.id, JSONObject().put("type", "string"))
+    val schema =
+      JSONObject()
+        .put("type", "object")
+        .put("properties", props)
+        .put("required", JSONArray(slots.map { it.id }))
+        .put("additionalProperties", false)
+    val text = ask(WORDS_SYSTEM, emptyList(), prompt.toString(), 1800, "words" to schema)
     val obj = jsonObject(text)
     val out = LinkedHashMap<String, String>()
     for (s in slots) {
@@ -93,13 +107,16 @@ class ClaudeClient(
     return text.take(900)
   }
 
-  /** The whole conversation with Claude: one question (with pictures, if any), one text answer. */
-  private fun ask(system: String, photos: List<ByteArray>, text: String, maxTokens: Int): String {
+  /**
+   * The whole conversation with the model: one question (with pictures, if any), one text answer.
+   * With [json] (a name and a JSON schema) the answer is forced into that shape.
+   */
+  private fun ask(system: String, photos: List<ByteArray>, text: String, maxTokens: Int, json: Pair<String, JSONObject>? = null): String {
     val k = key() ?: throw MagicException.noKeys()
     val content = JSONArray()
     for (p in photos.take(4)) {
       content.put(
-        JSONObject().put("type", "image").put("source", JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", B64.encode(p))),
+        JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64," + B64.encode(p))),
       )
     }
     content.put(JSONObject().put("type", "text").put("text", text))
@@ -107,38 +124,60 @@ class ClaudeClient(
       JSONObject()
         .put("model", MODEL)
         .put("max_tokens", maxTokens + 1500) // room for the model's own thinking before the answer
-        .put("output_config", JSONObject().put("effort", "low"))
-        .put("system", system)
-        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+        .put("reasoning", JSONObject().put("effort", "low").put("exclude", true))
+        .put(
+          "messages",
+          JSONArray()
+            .put(JSONObject().put("role", "system").put("content", system))
+            .put(JSONObject().put("role", "user").put("content", content)),
+        )
+    json?.let { (name, schema) ->
+      body.put(
+        "response_format",
+        JSONObject().put("type", "json_schema").put("json_schema", JSONObject().put("name", name).put("strict", true).put("schema", schema)),
+      )
+    }
     val reply =
       http.requestOrOffline(
         "POST",
         URL,
-        mapOf("x-api-key" to k, "anthropic-version" to "2023-06-01", "content-type" to "application/json"),
+        mapOf(
+          "Authorization" to "Key $k",
+          "Content-Type" to "application/json",
+          "X-Fal-Store-IO" to "0", // fal.ai keeps none of Mom's pictures or words
+          "X-Fal-Request-Start-Timeout" to "30",
+        ),
         body.toString().toByteArray(Charsets.UTF_8),
       )
     if (!reply.ok) {
-      log.log("Anthropic answered ${reply.code}")
+      log.log("fal.ai (writer) answered ${reply.code}")
       throw when (reply.code) {
         401, 403 -> MagicException.noKeys()
-        429, 500, 502, 503, 529 -> MagicException(if (reply.code == 429) "failed" else "offline", 503, "Claude is busy")
-        else -> MagicException.failed("Claude answered ${reply.code}")
+        422 -> {
+          val t = reply.text.lowercase()
+          if ("content_policy" in t || "safety" in t || "nsfw" in t || "flagged" in t) MagicException.refused() else MagicException.failed("The writer answered 422")
+        }
+        429, 500, 502, 503, 504 -> MagicException(if (reply.code == 429) "failed" else "offline", 503, "The writer is busy")
+        else -> MagicException.failed("The writer answered ${reply.code}")
       }
     }
-    val j = try { JSONObject(reply.text) } catch (e: JSONException) { throw MagicException.failed("Claude answered something unexpected") }
-    if (j.optString("stop_reason") == "refusal") throw MagicException.refused()
-    val blocks = j.optJSONArray("content") ?: throw MagicException.failed("Claude answered something unexpected")
-    val sb = StringBuilder()
-    for (i in 0 until blocks.length()) {
-      val b = blocks.optJSONObject(i) ?: continue
-      if (b.optString("type") == "text") sb.append(b.optString("text"))
-    }
-    return sb.toString().ifBlank { throw MagicException.failed("Claude sent no text") }
+    val j = try { JSONObject(reply.text) } catch (e: JSONException) { throw MagicException.failed("The writer answered something unexpected") }
+    if (j.optJSONObject("error") != null) throw MagicException.failed("The writer answered with an error")
+    val choice = j.optJSONArray("choices")?.optJSONObject(0) ?: throw MagicException.failed("The writer answered something unexpected")
+    if (choice.optString("finish_reason") == "content_filter" || choice.optString("native_finish_reason") == "refusal") throw MagicException.refused()
+    val reply0 = choice.optJSONObject("message")?.opt("content")
+    val answer =
+      when (reply0) {
+        is String -> reply0
+        is JSONArray -> (0 until reply0.length()).joinToString("") { reply0.optJSONObject(it)?.optString("text").orEmpty() }
+        else -> ""
+      }
+    return answer.ifBlank { throw MagicException.failed("The writer sent no text") }
   }
 
   companion object {
-    const val URL = "https://api.anthropic.com/v1/messages"
-    const val MODEL = "claude-haiku-5-5"
+    const val URL = "https://fal.run/openrouter/router/openai/v1/chat/completions"
+    const val MODEL = "anthropic/claude-haiku-5.5"
 
     private const val IDEAS_SYSTEM =
       "You help a grandmother make a Daily Prophet-style family newspaper: a wizarding-world newspaper with moving photographs. " +
@@ -170,11 +209,11 @@ class ClaudeClient(
     fun jsonObject(text: String): JSONObject {
       val start = text.indexOf('{')
       val end = text.lastIndexOf('}')
-      if (start < 0 || end <= start) throw MagicException.failed("Claude didn't answer in the expected form")
+      if (start < 0 || end <= start) throw MagicException.failed("The writer didn't answer in the expected form")
       return try {
         JSONObject(text.substring(start, end + 1))
       } catch (e: JSONException) {
-        throw MagicException.failed("Claude didn't answer in the expected form")
+        throw MagicException.failed("The writer didn't answer in the expected form")
       }
     }
   }

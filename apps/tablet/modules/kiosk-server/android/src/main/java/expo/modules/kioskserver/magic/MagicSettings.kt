@@ -4,36 +4,43 @@ import expo.modules.kioskserver.StateStore
 import org.json.JSONObject
 import java.io.File
 
-/** Encrypts the two keys at rest. The real one is backed by the Android Keystore; tests use a fake. */
+/** Encrypts the key at rest. The real one is backed by the Android Keystore; tests use a fake. */
 interface Sealer {
   fun seal(plain: ByteArray): ByteArray
   fun open(sealed: ByteArray): ByteArray?
 }
 
 /**
- * The fal.ai key, the Anthropic key and the monthly cap, set on the PIN-protected admin screen.
- * The keys are stored encrypted and only [falKey] / [anthropicKey] hand them out, to the code that
- * calls those two services. Nothing here is ever sent to a browser: the control page only learns
- * whether the keys exist.
+ * The fal.ai key and the monthly cap, set on the PIN-protected admin screen. The key is stored
+ * encrypted and only [falKey] hands it out, to the code that calls fal.ai (video and writing alike).
+ * Nothing here is ever sent to a browser: the control page only learns whether the key exists.
  */
 class MagicSettings(file: File, private val sealer: Sealer) {
   private val store = StateStore(file)
 
+  init {
+    // An Anthropic key stored by an older build is no longer used: don't keep it on the tablet.
+    synchronized(this) {
+      val j = read()
+      if (j.has("anthropic")) {
+        j.remove("anthropic")
+        store.write(j.toString())
+      }
+    }
+  }
+
   @Synchronized fun falKey(): String? = key("fal")
 
-  @Synchronized fun anthropicKey(): String? = key("anthropic")
-
-  @Synchronized fun hasKeys(): Boolean = falKey() != null && anthropicKey() != null
+  @Synchronized fun hasKeys(): Boolean = falKey() != null
 
   @Synchronized
   fun capCents(): Int = read().optInt("capCents", DEFAULT_CAP_CENTS).coerceIn(0, MAX_CAP_CENTS)
 
   /** Only the parts given change; an empty key clears it. Throws [IllegalArgumentException] on a bad key or cap. */
   @Synchronized
-  fun update(fal: String?, anthropic: String?, capCents: Int?) {
+  fun update(fal: String?, capCents: Int?) {
     val j = read()
     fal?.let { putKey(j, "fal", it) }
-    anthropic?.let { putKey(j, "anthropic", it) }
     capCents?.let {
       require(it in 0..MAX_CAP_CENTS) { "The monthly limit must be between \$0 and \$${MAX_CAP_CENTS / 100}" }
       j.put("capCents", it)
@@ -42,7 +49,7 @@ class MagicSettings(file: File, private val sealer: Sealer) {
   }
 
   /**
-   * Loads keys and the cap from a build-time seed (the repo's `.env`, shipped as an asset). It runs
+   * Loads the key and the cap from a build-time seed (the repo's `.env`, shipped as an asset). It runs
    * only when the seed text differs from the one last applied, so keys typed on the admin screen
    * are not overwritten on every launch, and editing `.env` and reinstalling does take effect.
    */
@@ -55,7 +62,6 @@ class MagicSettings(file: File, private val sealer: Sealer) {
       val seed = JSONObject(text)
       update(
         seed.optString("fal").ifEmpty { null },
-        seed.optString("anthropic").ifEmpty { null },
         if (seed.has("capCents")) seed.getInt("capCents") else null,
       )
     } catch (e: org.json.JSONException) {

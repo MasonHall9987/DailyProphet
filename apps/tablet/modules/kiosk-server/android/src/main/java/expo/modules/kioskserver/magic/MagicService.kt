@@ -28,7 +28,7 @@ data class MagicJob(
   val submittedAt: Long = 0,
   val videoId: String? = null,
   val errorCode: String? = null,
-  /** The video prompt Mom approved; when missing, Claude writes one from [wish] just before sending. */
+  /** The video prompt Mom approved; when missing, the writer writes one from [wish] just before sending. */
   val prompt: String? = null,
 ) {
   val submitted get() = statusUrl != null && responseUrl != null && requestId != null
@@ -47,8 +47,8 @@ data class ClipRequest(
 )
 
 /**
- * "Make a moving photo": keeps Mom's cropped pictures, asks Claude for ideas, words and loop-safe
- * prompts, sends each picture to fal.ai as start and end frame, waits for the loop, and hands the
+ * "Make a moving photo": keeps Mom's cropped pictures, asks the writer (Claude, via fal.ai) for ideas, words and
+ * loop-safe prompts, sends each picture to fal.ai as start and end frame, waits for the loop, and hands the
  * finished video to the library like any upload. Money is checked against the monthly cap before
  * anything is sent, and written to the ledger first.
  *
@@ -117,7 +117,7 @@ class MagicService(
 
   private fun photoBytes(id: String): ByteArray = photoFile(id)?.readBytes() ?: throw MagicException.badPhoto()
 
-  // ----------------------------------------------------------------- Claude
+  // ------------------------------------------------------------ the writer
 
   fun ideas(photoIds: List<String>, kind: String, layoutName: String?): List<String> {
     requireKeys()
@@ -126,7 +126,7 @@ class MagicService(
     return writer.ideas(photos, kind, layoutName?.take(80))
   }
 
-  /** One Claude call for every text slot. Costs [MagicPrices.WORDS_CENTS], given back if the call fails. */
+  /** One writer call for every text slot. Costs [MagicPrices.WORDS_CENTS], given back if the call fails. */
   fun words(idea: String, layoutName: String, slots: List<WordSlot>, current: Map<String, String>, change: String? = null): Map<String, String> {
     requireKeys()
     if ((change?.length ?: 0) > MAX_WISH || idea.isBlank() || idea.length > 600 || layoutName.isBlank() || layoutName.length > 80 || slots.isEmpty() || slots.size > MAX_SLOTS) {

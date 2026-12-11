@@ -26,7 +26,7 @@ import java.io.IOException
  *  DELETE /api/videos/ID   delete one of her uploads
  *  GET  /api/events        Server-Sent Events: current state, then every change
  *  /api/magic/...         "make a moving photo": budget, photos, ideas, words, scene, videos, jobs (see [magicApi]); answers
- *                         403 no-keys for everything but the budget when the fal.ai and Anthropic keys aren't set
+ *                         403 no-keys for everything but the budget when the fal.ai key isn't set
  *  GET  /media/presets/NAME        preset clips, with Range support; NAME may be TEMPLATE/NAME
  *  GET  /media/uploads/ID/FILE     her processed videos and thumbnails
  */
