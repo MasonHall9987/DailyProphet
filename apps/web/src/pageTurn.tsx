@@ -1,7 +1,7 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /** How long one page turn takes. */
-export const TURN_MS = 1300;
+export const TURN_MS = 1600;
 /** Fold-line tilt at the start (the bottom corner lifts first) and at the end, in degrees. */
 const TILT_START = 11;
 const TILT_END = 3;
@@ -87,7 +87,6 @@ export const PageSlot = forwardRef<TurnHandle, { w: number; h: number; z: number
           ),
         ];
         anims.current = list;
-        { const t0 = performance.now(); let box = document.getElementById('dpdbg'); if (!box) { box = document.createElement('pre'); box.id = 'dpdbg'; box.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;color:#f00;font:14px monospace;background:rgba(255,255,255,.8);margin:0'; document.body.appendChild(box); } box.textContent = ''; let n = 0; const f = () => { const ct = Number(list[0]!.currentTime ?? -1); n++; if (n <= 24) box!.textContent += 'f' + n + ' wall=' + Math.round(performance.now() - t0) + ' ct=' + Math.round(ct) + '\n'; if (n < 200 && ct < TURN_MS) requestAnimationFrame(f); else box!.textContent += 'END n=' + n + ' wall=' + Math.round(performance.now() - t0) + '\n'; }; requestAnimationFrame(f); }
         return Promise.all(list.map((x) => x.finished)).then(() => undefined);
       },
     }));
