@@ -41,7 +41,12 @@ class KioskServerModule : Module() {
   // The "moving photo" keys, cap and ledger. Built on first use because the admin screen can ask
   // about them before the server has started.
   private val magicDir by lazy { File(File(appContext.reactContext!!.applicationContext.filesDir, "dp"), "magic").also { it.mkdirs() } }
-  private val magicSettings by lazy { MagicSettings(File(magicDir, "settings.json"), KeystoreSealer()) }
+  private val magicSettings by lazy {
+    MagicSettings(File(magicDir, "settings.json"), KeystoreSealer()).also { settings ->
+      val assets = appContext.reactContext!!.applicationContext.assets
+      settings.applySeed(try { assets.open("magic-seed.json").bufferedReader().use { it.readText() } } catch (e: IOException) { null })
+    }
+  }
   private val magicBudget by lazy { Budget(File(magicDir, "budget.json"), magicSettings::capCents) }
   private val magicLog = MagicLog { Log.i("DPMagic", it) }
 

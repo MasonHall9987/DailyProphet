@@ -72,8 +72,12 @@ choice of Wan 3.0 came from `scripts/loop-spike.ts`: it was the only model teste
 
 **Setup (once, on the tablet).**
 1. Make a key at fal.ai (Dashboard, Keys) and an API key at console.anthropic.com.
-2. On the tablet tap the top-left corner five times, enter the PIN, choose **Moving photos**, and type or paste both
-   keys. They are stored encrypted with a key held in the Android Keystore and are never sent to a browser: the
+2. Easiest: put the keys in the repo's `.env` (copy `.env.example`; it is git-ignored) as `FAL_KEY=`,
+   `ANTHROPIC_API_KEY=` and optionally `MONTHLY_CAP_DOLLARS=`, then `pnpm sync-web` and install the app (below). The
+   build ships them inside the app and the tablet moves them into its encrypted store on first launch (and again
+   whenever `.env` changes). They sit in plain text in the app file on your Mac and the tablet, so don't share the
+   built app. Or on the tablet tap the top-left corner five times, enter the PIN, choose **Moving photos**, and type
+   or paste both keys. They are stored encrypted with a key held in the Android Keystore and are never sent to a browser: the
    control page only learns whether they are set.
    Typing 100 characters is slow; instead tap the field on the tablet and run, from your computer,
    `adb shell input text 'THE_KEY'` (keep the key out of shell history, for example by reading it from a file).

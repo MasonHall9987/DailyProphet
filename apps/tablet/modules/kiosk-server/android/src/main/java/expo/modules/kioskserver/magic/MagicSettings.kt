@@ -41,6 +41,31 @@ class MagicSettings(file: File, private val sealer: Sealer) {
     store.write(j.toString())
   }
 
+  /**
+   * Loads keys and the cap from a build-time seed (the repo's `.env`, shipped as an asset). It runs
+   * only when the seed text differs from the one last applied, so keys typed on the admin screen
+   * are not overwritten on every launch, and editing `.env` and reinstalling does take effect.
+   */
+  @Synchronized
+  fun applySeed(seedJson: String?) {
+    val text = seedJson?.takeIf { it.isNotBlank() } ?: return
+    val hash = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    if (read().optString("seedHash") == hash) return
+    try {
+      val seed = JSONObject(text)
+      update(
+        seed.optString("fal").ifEmpty { null },
+        seed.optString("anthropic").ifEmpty { null },
+        if (seed.has("capCents")) seed.getInt("capCents") else null,
+      )
+    } catch (e: org.json.JSONException) {
+      return
+    } catch (e: IllegalArgumentException) {
+      return
+    }
+    store.write(read().put("seedHash", hash).toString())
+  }
+
   private fun key(name: String): String? {
     val b64 = read().optString(name).ifEmpty { return null }
     val plain = try { sealer.open(B64.decode(b64)) } catch (e: Exception) { null } ?: return null
