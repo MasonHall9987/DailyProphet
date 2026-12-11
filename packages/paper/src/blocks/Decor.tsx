@@ -66,18 +66,9 @@ export function PageIndex({ items, className = '', style }: { items: [string, st
   );
 }
 
-/** A hand with a pointing finger, drawn in the paper's ink. `flip` points left. */
+/** A printer's pointing hand (a picture with a see-through background). `flip` points left. */
 export function PointingHand({ className = '', style, flip = false }: { className?: string; style?: CSSProperties; flip?: boolean }) {
-  return (
-    <svg className={`dp-hand ${className}`} style={{ transform: flip ? 'scaleX(-1)' : undefined, ...style }} viewBox="0 0 220 80" aria-hidden>
-      <rect x="2" y="20" width="46" height="42" rx="3" fill="currentColor" />
-      <rect x="10" y="20" width="4" height="42" fill="#d8c391" />
-      <rect x="20" y="20" width="4" height="42" fill="#d8c391" />
-      <path d="M48 26 C70 20 92 24 108 28 L196 30 C214 31 214 46 196 47 L112 49 C104 60 80 66 48 58 Z" fill="currentColor" />
-      <path d="M112 49 C118 58 108 66 98 62" fill="none" stroke="#d8c391" strokeWidth="2.5" />
-      <path d="M118 44 L170 44" fill="none" stroke="#d8c391" strokeWidth="2" />
-    </svg>
-  );
+  return <div className={`dp-hand ${className}`} style={{ transform: flip ? 'scaleX(-1)' : undefined, ...style }} aria-hidden />;
 }
 
 /** The DP shield with outspread wings that sits beside the masthead. */

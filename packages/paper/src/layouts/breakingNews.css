@@ -8,7 +8,7 @@
 
 .bn-frame { position: absolute; left: 40px; right: 40px; top: 428px; height: 1352px; border: 4px solid #1b140c; }
 .bn-tagrow { position: absolute; left: 62px; right: 62px; top: 440px; height: 84px; }
-.bn-hand { position: absolute; left: 0; top: 14px; width: 110px; height: 42px; }
+.bn-hand { position: absolute; left: 0; top: 7px; width: 110px; height: 55px; }
 .bn-tag { position: absolute; left: 125px; top: 0; width: 290px; height: 80px; border: 4px solid #1b140c; text-align: center; }
 .bn-kicker { position: absolute; left: 440px; top: 0; right: 0; height: 80px; display: flex; align-items: center; }
 
@@ -18,7 +18,7 @@
 .bn-side { position: absolute; left: 1010px; top: 540px; width: 128px; height: 920px; }
 
 .bn-callout { position: absolute; left: 66px; top: 1480px; width: 620px; height: 150px; display: flex; align-items: center; }
-.bn-hand2 { position: absolute; left: 720px; top: 1510px; width: 110px; height: 42px; }
+.bn-hand2 { position: absolute; left: 720px; top: 1503px; width: 110px; height: 55px; }
 .bn-says { position: absolute; left: 840px; top: 1490px; width: 296px; height: 80px; display: flex; align-items: center; }
 .bn-ad { position: absolute; left: 66px; top: 1640px; width: 250px; height: 130px; }
 .bn-ad .dp-ad-title { font-size: 34px; }

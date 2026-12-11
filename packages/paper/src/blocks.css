@@ -6,7 +6,7 @@
 
 .dp-dropcap { display: grid; place-items: center; background: #1b140c; color: #e8dcc0; line-height: 1; border: 6px double #e8dcc0; outline: 5px solid #1b140c; }
 .dp-vertical { writing-mode: vertical-rl; text-orientation: mixed; font-family: 'Ultra', serif; overflow: hidden; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
-.dp-hand { color: #1b140c; display: block; }
+.dp-hand { display: block; background: url('./assets/hand.png') center / 100% 100% no-repeat; }
 .dp-crest { color: #1b140c; display: block; }
 
 .dp-ad { border: 4px double #1b140c; padding: 16px 20px; text-align: center; overflow: hidden; background: rgba(255,248,225,0.18); }

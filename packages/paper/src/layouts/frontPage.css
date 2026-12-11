@@ -8,7 +8,7 @@
 .fp-info-cell b { display: block; white-space: nowrap; overflow: hidden; font-size: 16px; line-height: 1.5; padding-top: 0.1em; font-weight: normal; }
 
 .fp-frame { position: absolute; left: 40px; right: 40px; top: 430px; height: 1340px; border: 4px solid #1b140c; }
-.fp-hand-top { position: absolute; left: 62px; top: 456px; width: 130px; height: 50px; }
+.fp-hand-top { position: absolute; left: 62px; top: 448px; width: 130px; height: 65px; }
 .fp-tag { position: absolute; left: 200px; top: 450px; width: 330px; height: 76px; border: 4px solid #1b140c; text-align: center; }
 .fp-top-filler { position: absolute; left: 570px; top: 450px; width: 560px; height: 76px; }
 
@@ -22,7 +22,7 @@
 
 .fp-lower { position: absolute; left: 66px; top: 1250px; width: 760px; height: 140px; display: flex; align-items: center; }
 .fp-lower-filler { position: absolute; left: 850px; top: 1250px; width: 280px; height: 220px; }
-.fp-hand-low { position: absolute; left: 66px; top: 1405px; width: 150px; height: 56px; }
+.fp-hand-low { position: absolute; left: 66px; top: 1396px; width: 150px; height: 75px; }
 .fp-mid-filler { position: absolute; left: 230px; top: 1400px; width: 600px; height: 76px; }
 
 .fp-sub { position: absolute; top: 1500px; height: 250px; border-top: 4px solid #1b140c; padding-top: 10px; overflow: hidden; }

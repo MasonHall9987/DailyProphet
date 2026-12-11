@@ -18,7 +18,7 @@
 .ft-right { position: absolute; left: 856px; top: 770px; width: 278px; height: 690px; }
 
 .ft-feature { position: absolute; left: 66px; top: 1490px; width: 700px; height: 180px; display: flex; align-items: center; }
-.ft-hand { position: absolute; left: 66px; top: 1690px; width: 120px; height: 46px; }
+.ft-hand { position: absolute; left: 66px; top: 1683px; width: 120px; height: 60px; }
 .ft-feature-filler { position: absolute; left: 200px; top: 1678px; width: 566px; height: 90px; }
 
 .ft-adtitle { position: absolute; left: 800px; top: 1490px; width: 334px; height: 74px; text-align: center; }
