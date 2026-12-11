@@ -50,7 +50,8 @@ export function mockApi(): Plugin {
   const cleanName = (raw: string) => raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
 
   // ---- fake "Make a moving photo" ----
-  const MAGIC_PRICES: Record<string, number> = { '5': 50, '10': 100 };
+  // Wan 3.0 at 480p: $0.05 per second (the spike's pick).
+  const MAGIC_PRICES: Record<string, number> = { '5': 25, '10': 50 };
   const WORDS_CENTS = 1;
   const magic = { keys: true, capCents: 1500, spentCents: 0, offline: false };
   const magicPhotos = new Map<string, { bytes: Buffer; aspect: number }>();
