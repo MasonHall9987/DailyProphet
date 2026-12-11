@@ -91,7 +91,11 @@
   display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center;
 }
 .dp-wanted-caution { height: 90px; width: 100%; }
-.dp-wanted-warning { height: 130px; width: 100%; }
+.dp-wanted-warning { height: 130px; width: 660px; }
+/* Two stars flank the warning line, low in the plaque, so the text sits between them. */
+.dp-wanted-star { position: absolute; width: 84px; height: 84px; top: 168px; }
+.dp-wanted-star-l { left: 52px; }
+.dp-wanted-star-r { right: 52px; }
 .dp-wanted-details {
   position: absolute; left: 150px; right: 150px; top: 1660px; height: 130px; text-align: center;
 }

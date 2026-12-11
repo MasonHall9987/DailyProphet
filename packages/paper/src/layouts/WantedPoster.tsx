@@ -3,6 +3,21 @@ import { Page } from '../blocks/Page';
 import { VideoFrame } from '../blocks/VideoFrame';
 import type { LayoutDef, PaperProps } from '../types';
 
+/** Points of a six-pointed star in a 100 x 100 box: sharp tips, slightly pinched waist. */
+const STAR_POINTS = Array.from({ length: 12 }, (_, i) => {
+  const angle = (Math.PI / 6) * i - Math.PI / 2;
+  const r = i % 2 === 0 ? 48 : 25;
+  return `${(50 + r * Math.cos(angle)).toFixed(1)},${(50 + r * Math.sin(angle)).toFixed(1)}`;
+}).join(' ');
+
+function Star({ side }: { side: 'l' | 'r' }) {
+  return (
+    <svg className={`dp-wanted-star dp-wanted-star-${side}`} viewBox="0 0 100 100" aria-hidden>
+      <polygon points={STAR_POINTS} fill="currentColor" />
+    </svg>
+  );
+}
+
 function WantedPosterPage({ text, videos, stills }: PaperProps) {
   return (
     <Page className="dp-paper dp-wanted">
@@ -11,6 +26,8 @@ function WantedPosterPage({ text, videos, stills }: PaperProps) {
       <div className="dp-wanted-plaque">
         <FitText text={text.caution ?? ''} max={46} className="dp-wanted-caution dp-jenna" />
         <FitText text={text.warning ?? ''} max={40} className="dp-wanted-warning dp-jenna" />
+        <Star side="l" />
+        <Star side="r" />
       </div>
       <FitText text={text.details ?? ''} max={44} className="dp-wanted-details dp-fell" />
       <FitText text={text.footer ?? ''} max={34} className="dp-wanted-footer dp-fell" />
