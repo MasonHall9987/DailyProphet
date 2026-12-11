@@ -6,7 +6,7 @@ import { VideoFrame } from '../blocks/VideoFrame';
 import type { LayoutDef, PaperProps } from '../types';
 import './frontPage.css';
 
-function FrontPagePage({ text, videos }: PaperProps) {
+function FrontPagePage({ text, videos, stills }: PaperProps) {
   return (
     <Page className="dp-paper dp-front">
       <Masthead className="fp-mast" />
@@ -39,7 +39,7 @@ function FrontPagePage({ text, videos }: PaperProps) {
         <FitText text={text.side ?? ''} max={96} className="fp-side-fit" />
       </VerticalText>
       <Story text={text.story ?? ''} size={23} className="fp-story dp-capped" />
-      <VideoFrame src={videos.photo} className="fp-photo dp-sepia" />
+      <VideoFrame src={videos.photo} still={stills?.photo} className="fp-photo dp-sepia" />
 
       <FitText text={text.lower ?? ''} max={110} className="fp-lower dp-display" />
       <Filler cols={2} size={14} offset={300} className="fp-lower-filler" />

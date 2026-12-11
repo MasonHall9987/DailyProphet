@@ -109,7 +109,8 @@ object MagicPrices {
   const val RESOLUTION = "480p"
   const val CENTS_PER_SECOND = 5
   const val WORDS_CENTS = 1
-  val SECONDS = listOf(5, 10)
+  /** Wan 3.0 takes any whole number of seconds from 2 to 30; Mom picks 5 to 10. */
+  val SECONDS = (5..10).toList()
 
   fun video(seconds: Int): Int = seconds * CENTS_PER_SECOND
 

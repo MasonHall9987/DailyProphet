@@ -6,7 +6,7 @@ import { VideoFrame } from '../blocks/VideoFrame';
 import type { LayoutDef, PaperProps } from '../types';
 import './breakingNews.css';
 
-function BreakingNewsPage({ text, videos }: PaperProps) {
+function BreakingNewsPage({ text, videos, stills }: PaperProps) {
   return (
     <Page className="dp-paper dp-bn">
       <Masthead className="bn-mast" />
@@ -34,7 +34,7 @@ function BreakingNewsPage({ text, videos }: PaperProps) {
       <FitText text={text.headline ?? ''} max={210} className="bn-headline dp-display" />
 
       <Story text={text.story ?? ''} size={22} className="bn-story dp-capped" />
-      <VideoFrame src={videos.photo} className="bn-photo dp-sepia" />
+      <VideoFrame src={videos.photo} still={stills?.photo} className="bn-photo dp-sepia" />
       <VerticalText className="bn-side">
         <FitText text={text.side ?? ''} max={92} className="dp-vfit" />
       </VerticalText>

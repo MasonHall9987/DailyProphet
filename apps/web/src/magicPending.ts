@@ -1,7 +1,8 @@
 /**
  * What a page made with "Make a new page" remembers between visits: the idea behind it (so words can
- * be rewritten) and the loops still being made for its frames. Kept on this phone, per page; the
- * tablet only knows about the loops themselves.
+ * be rewritten) and the latest scene made for each frame (being made, or done: kept so it can be
+ * remade from the same picture and words). Kept on this phone, per page; the tablet only knows
+ * about the loops themselves.
  */
 export interface PendingClip {
   jobId: string;
@@ -10,9 +11,17 @@ export interface PendingClip {
   /** The picture on the tablet, so a failed loop can be started again. */
   photoId: string;
   seconds: number;
+  /** What Mom asked for in this picture, and the prompt she approved: the starting point for a remake. */
+  wish?: string | undefined;
+  prompt?: string | undefined;
+  /** The video that was in the frame when this remake started: the new loop takes its place. */
+  replaces?: string | undefined;
+  /** The finished loop, once known (the tablet forgets jobs after a week). */
+  videoId?: string | undefined;
 }
 
 export interface MagicPageRecord {
+  /** What the page is about, for rewriting its words ('' when it wasn't made from an idea). */
   idea: string;
   layoutName: string;
   clips: PendingClip[];

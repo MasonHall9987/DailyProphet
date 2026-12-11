@@ -25,7 +25,7 @@ import java.io.IOException
  *  PATCH /api/videos/ID    change an upload's templates and/or name ({"templates":[...],"name":"..."})
  *  DELETE /api/videos/ID   delete one of her uploads
  *  GET  /api/events        Server-Sent Events: current state, then every change
- *  /api/magic/...         "make a moving photo": budget, photos, ideas, words, videos, jobs (see [magicApi]); answers
+ *  /api/magic/...         "make a moving photo": budget, photos, ideas, words, scene, videos, jobs (see [magicApi]); answers
  *                         403 no-keys for everything but the budget when the fal.ai and Anthropic keys aren't set
  *  GET  /media/presets/NAME        preset clips, with Range support; NAME may be TEMPLATE/NAME
  *  GET  /media/uploads/ID/FILE     her processed videos and thumbnails
@@ -279,7 +279,7 @@ class PaperServer(
               }
             }
           val current = j.optJSONObject("current")?.let { c -> c.keys().asSequence().associateWith { k -> c.optString(k) } }.orEmpty()
-          val text = magic.words(j.getString("idea"), j.getString("layoutName"), slots, current)
+          val text = magic.words(j.getString("idea"), j.getString("layoutName"), slots, current, j.optString("change").ifEmpty { null })
           magicJson(Status.OK, JSONObject().put("text", JSONObject(text as Map<*, *>)).put("budget", magic.budgetJson()))
         }
         path == "videos" && session.method == Method.POST -> {
@@ -289,11 +289,30 @@ class PaperServer(
             j.getJSONArray("clips").let { a ->
               (0 until a.length()).map {
                 val c = a.getJSONObject(it)
-                ClipRequest(c.getString("photoId"), c.optString("frameLabel").ifEmpty { null })
+                ClipRequest(
+                  c.getString("photoId"),
+                  c.optString("frameLabel").ifEmpty { null },
+                  seconds = if (c.has("seconds")) c.getInt("seconds") else null,
+                  prompt = c.optString("prompt").ifEmpty { null },
+                  wish = c.optString("wish").ifEmpty { null },
+                )
               }
             }
-          val ids = magic.startVideos(j.getString("wish"), j.getInt("seconds"), templates, clips)
+          val seconds = if (j.has("seconds")) j.getInt("seconds") else null
+          val ids = magic.startVideos(j.optString("wish").ifEmpty { null }, seconds, templates, clips)
           magicJson(Status.ACCEPTED, JSONObject().put("jobIds", JSONArray(ids)).put("budget", magic.budgetJson()))
+        }
+        path == "scene" && session.method == Method.POST -> {
+          val j = magicBody(session)
+          val prompt =
+            magic.scene(
+              j.getString("photoId"),
+              j.getString("wish"),
+              j.optString("frameLabel").ifEmpty { null },
+              j.optString("current").ifEmpty { null },
+              j.optString("change").ifEmpty { null },
+            )
+          magicJson(Status.OK, JSONObject().put("prompt", prompt).put("budget", magic.budgetJson()))
         }
         path == "jobs" && session.method == Method.GET -> json(magic.jobsJson().toString())
         else -> text(Status.NOT_FOUND, "Not found")

@@ -45,14 +45,27 @@ server, `PaperServer.kt`: `PUT /api/state` (up to 1 MB), `GET /api/library` (eac
 
 ## Make a moving photo / make a new page (optional, costs money)
 
-Mom can turn a picture into a short looping video, or make a whole page: pick a template, add one picture per
-frame, describe the idea once, and the tablet writes the headline and text and makes a loop for every frame.
-The buttons are hidden until both keys below are set.
+Mom can make a whole page scene by scene:
+1. Pick a template by its example page.
+2. For each frame, add a picture (shown in place on the page) and say what should happen in it. Choose a length
+   from 5 to 10 seconds.
+3. Read the exact video prompt Claude wrote for each picture, and change it with a follow-up if she wants.
+4. The words are written and the loops are started. The page opens in the editor, where each frame shows a waving
+   wand until its loop drops in.
+
+In the editor, "✨ Change the words" revises the whole page's text, the ✨ Rewrite buttons redo single fields, and
+"🪄 Remake this scene" (or "✨ Make a moving photo" for any frame) makes a new loop the same way, starting from the
+same picture and words. The buttons are hidden until both keys below are set.
+
+**Example pages.** Every template has a default page: the starter page whose id is the template's id. It is what
+"Make a new page" shows for that template, so set it up with the template's best loops and words. It can be edited
+but not deleted, and it is put back if it goes missing.
 
 **How it works.** The control page crops each picture to the frame's shape and sends it to the tablet
 (`/api/magic/*` in `PaperServer.kt`, mirrored by `mockApi.ts`). The tablet asks Claude (`claude-haiku-5-5`, with the
-picture) for ideas, for the page text, and to turn the idea into a prompt that keeps the video loop-safe (still camera,
-gentle motion, nothing enters or leaves, no cuts). It then sends the same picture as **start and end frame** to fal.ai's
+picture) for ideas, for the page text, and to turn each wish into a prompt that keeps the video loop-safe (still
+camera, gentle motion, nothing enters or leaves, no cuts). Mom sees and approves that prompt before anything is made.
+It then sends the same picture as **start and end frame** to fal.ai's
 Wan 3.0 (`alibaba/wan-3.0/image-to-video`, 480p) so the loop closes on itself. The finished video goes through the
 normal upload path (shrunk if needed, thumbnailed, tagged for the page's template) and appears in the library. The
 choice of Wan 3.0 came from `scripts/loop-spike.ts`: it was the only model tested whose loop had no visible jump.
@@ -71,9 +84,9 @@ choice of Wan 3.0 came from `scripts/loop-spike.ts`: it was the only model teste
 4. **Also set a hard spending limit in the fal.ai dashboard** (and in the Anthropic console). The tablet's limit
    protects against Mom's clicks; the dashboard limit protects against bugs and a lost tablet.
 
-**Cost.** A 5-second loop is about 25 cents (10 seconds about 50 cents); the page text is about 1 cent per go.
-A page with one picture is about 26 cents and Feature Story (two pictures) about 51 cents. Trying again, picking a new
-idea or rewriting a picture's motion costs again.
+**Cost.** A loop costs 5 cents a second, so 25 cents for 5 seconds up to 50 cents for 10 seconds, chosen per
+picture. Writing or changing a scene's prompt, or the page's words, is about 1 cent each time. A one-picture page at
+5 seconds is about 27 cents all in, and Feature Story (two pictures) about 53 cents. Remaking a scene costs again.
 
 **Privacy.** Pictures she adds here are sent to fal.ai (to make the video) and to Anthropic (so Claude can describe
 what moves), along with what she types. Nothing is sent unless she presses the button, and nothing is kept by the

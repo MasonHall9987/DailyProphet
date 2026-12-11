@@ -12,11 +12,14 @@ interface Writer {
   /** Three short ideas for [photos]: `motion` (what could gently move) or `page` (what the page could be about). */
   fun ideas(photos: List<ByteArray>, kind: String, layoutName: String?): List<String>
 
-  /** Words for every slot; [current] (if any) is what is there now, so the answer should differ. */
-  fun words(idea: String, layoutName: String, slots: List<WordSlot>, current: Map<String, String>): Map<String, String>
+  /**
+   * Words for every slot. [current] (if any) is what is there now: with [change], apply Mom's change to
+   * it; without, write something different.
+   */
+  fun words(idea: String, layoutName: String, slots: List<WordSlot>, current: Map<String, String>, change: String? = null): Map<String, String>
 
-  /** Turns Mom's plain wish into a loop-safe prompt for the video model. */
-  fun motionPrompt(wish: String, frameLabel: String?, photo: ByteArray): String
+  /** Turns Mom's plain wish into a loop-safe prompt for the video model, or changes [current] as [change] asks. */
+  fun scenePrompt(wish: String, frameLabel: String?, photo: ByteArray, current: String?, change: String?): String
 }
 
 /**
@@ -47,7 +50,7 @@ class ClaudeClient(
     return ideas
   }
 
-  override fun words(idea: String, layoutName: String, slots: List<WordSlot>, current: Map<String, String>): Map<String, String> {
+  override fun words(idea: String, layoutName: String, slots: List<WordSlot>, current: Map<String, String>, change: String?): Map<String, String> {
     val spec = JSONArray()
     for (s in slots) {
       spec.put(JSONObject().put("id", s.id).put("label", s.label).put("maxLength", s.maxLength).put("multiline", s.multiline).put("example", s.example))
@@ -56,7 +59,13 @@ class ClaudeClient(
     prompt.append("The page idea, in Mom's words: ").append(JSONObject.quote(idea)).append("\n")
     prompt.append("Template: ").append(JSONObject.quote(layoutName)).append("\n")
     prompt.append("Write the text for these slots (each \"example\" shows the style and rough length wanted):\n").append(spec.toString(1)).append("\n")
-    if (current.isNotEmpty()) prompt.append("This is what is there now; write something clearly different:\n").append(JSONObject(current as Map<*, *>).toString(1)).append("\n")
+    if (current.isNotEmpty() && change != null) {
+      prompt.append("This is what is there now:\n").append(JSONObject(current as Map<*, *>).toString(1)).append("\n")
+      prompt.append("Mom asked for this change: ").append(JSONObject.quote(change)).append("\n")
+      prompt.append("Apply her change to the text above. Keep whatever her change doesn't touch.\n")
+    } else if (current.isNotEmpty()) {
+      prompt.append("This is what is there now; write something clearly different:\n").append(JSONObject(current as Map<*, *>).toString(1)).append("\n")
+    }
     prompt.append("Reply with only one JSON object whose keys are the slot ids and whose values are the text.")
     val text = ask(WORDS_SYSTEM, emptyList(), prompt.toString(), 1800)
     val obj = jsonObject(text)
@@ -69,11 +78,16 @@ class ClaudeClient(
     return out
   }
 
-  override fun motionPrompt(wish: String, frameLabel: String?, photo: ByteArray): String {
+  override fun scenePrompt(wish: String, frameLabel: String?, photo: ByteArray, current: String?, change: String?): String {
     val prompt =
       "Mom's wish for this picture: ${JSONObject.quote(wish)}\n" +
         (frameLabel?.let { "This picture is the \"$it\" picture on a newspaper page.\n" } ?: "") +
-        "Write the video prompt."
+        if (current != null && change != null) {
+          "The video prompt so far: ${JSONObject.quote(current)}\nMom asked for this change: ${JSONObject.quote(change)}\n" +
+            "Rewrite the prompt with her change, keeping everything else and every rule."
+        } else {
+          "Write the video prompt."
+        }
     val text = ask(MOTION_SYSTEM, listOf(photo), prompt, 500).trim().trim('"')
     if (text.isEmpty()) throw MagicException.failed("No prompt came back")
     return text.take(900)
@@ -141,7 +155,7 @@ class ClaudeClient(
         "The video starts and ends on exactly this picture, so it must loop without a seam. Rules for every prompt: the camera is completely still " +
         "(no zoom, no pan, no shake); only gentle, small, natural motion; every subject ends exactly where it started; nothing enters or leaves the frame; " +
         "no cuts or scene changes; no text, captions or logos; no new people or objects appear. Describe what you can see in the picture and the gentle motion " +
-        "Mom wished for, in one to three sentences. Reply with only the prompt."
+        "Mom wished for, in one to three plain sentences she can read and understand. Reply with only the prompt."
 
     /** Cuts [text] to at most [max] characters, at a word if there is one nearby, with no trailing punctuation clutter. */
     fun fit(text: String, max: Int): String {

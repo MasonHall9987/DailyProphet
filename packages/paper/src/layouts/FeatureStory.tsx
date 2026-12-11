@@ -6,7 +6,7 @@ import { VideoFrame } from '../blocks/VideoFrame';
 import type { LayoutDef, PaperProps } from '../types';
 import './featureStory.css';
 
-function FeatureStoryPage({ text, videos }: PaperProps) {
+function FeatureStoryPage({ text, videos, stills }: PaperProps) {
   return (
     <Page className="dp-paper dp-feature">
       <Masthead className="ft-mast" tagline="BRINGING YOU WIZARDING NEWS SINCE 1883" />
@@ -31,7 +31,7 @@ function FeatureStoryPage({ text, videos }: PaperProps) {
 
       <Story text={text.story ?? ''} size={22} className="ft-story dp-capped" />
       <Filler cols={1} size={15} offset={1100} className="ft-left-filler" />
-      <VideoFrame src={videos.photo} className="ft-photo dp-sepia" />
+      <VideoFrame src={videos.photo} still={stills?.photo} className="ft-photo dp-sepia" />
       <Filler cols={1} size={15} offset={400} className="ft-right" />
 
       <FitText text={text.feature ?? ''} max={140} className="ft-feature dp-display" />
@@ -39,7 +39,7 @@ function FeatureStoryPage({ text, videos }: PaperProps) {
       <Filler cols={2} size={14} offset={900} className="ft-feature-filler" />
 
       <FitText text={text.adTitle ?? ''} max={60} className="ft-adtitle dp-jenna" />
-      <VideoFrame src={videos.ad} className="ft-ad dp-sepia" />
+      <VideoFrame src={videos.ad} still={stills?.ad} className="ft-ad dp-sepia" />
       <div className="ft-adtext dp-fell">{text.adText}</div>
       <PageIndex className="ft-index" items={[['regulars', '4'], ['experts', '6'], ['quidditch', '9'], ['classifieds', '12']]} />
     </Page>

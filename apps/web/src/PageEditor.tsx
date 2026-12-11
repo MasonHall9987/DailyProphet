@@ -1,4 +1,4 @@
-import { LAYOUTS, duplicatePage, resolveText, type SavedPage } from '@dp/paper';
+import { LAYOUTS, duplicatePage, isDefaultPage, resolveText, type FrameSlot, type FrameStill, type SavedPage } from '@dp/paper';
 import { useEffect, useRef, useState } from 'react';
 import { resolveVideos, withoutVideo } from './api';
 import { errorText, type Ctx } from './ctx';
@@ -13,6 +13,9 @@ export function PageEditor({ ctx, pageId }: { ctx: Ctx; pageId: string }) {
   const [draft, setDraft] = useState<SavedPage | null>(saved ?? null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Frames whose moving picture is being made, and the frame whose scene is being (re)made.
+  const [stills, setStills] = useState<Record<string, FrameStill>>({});
+  const [sheet, setSheet] = useState<FrameSlot | null>(null);
   const leaving = useRef(false);
   const dirty = !!draft && !!saved && !sameContent(draft, saved);
 
@@ -108,13 +111,21 @@ export function PageEditor({ ctx, pageId }: { ctx: Ctx; pageId: string }) {
         layout={layout}
         draft={draft}
         saved={saved}
+        text={text}
         onLibrary={ctx.setLibrary}
-        onFill={(frameId, videoId) => setDraft((d) => (d && !d.frames[frameId] ? { ...d, frames: { ...d.frames, [frameId]: videoId } } : d))}
+        onFill={(frameId, videoId, replaces) =>
+          setDraft((d) =>
+            d && (!d.frames[frameId] || d.frames[frameId] === replaces) ? { ...d, frames: { ...d.frames, [frameId]: videoId } } : d,
+          )
+        }
         onWords={(words) => setDraft((d) => d && { ...d, text: { ...d.text, ...words } })}
+        onStills={setStills}
+        sheet={sheet}
+        onSheet={setSheet}
       />
 
       <div className="c-preview">
-        <layout.Component text={text} videos={resolveVideos(draft, ctx.library)} />
+        <layout.Component text={text} videos={resolveVideos(draft, ctx.library)} stills={stills} />
       </div>
 
       <VideoPicker
@@ -122,6 +133,7 @@ export function PageEditor({ ctx, pageId }: { ctx: Ctx; pageId: string }) {
         picks={draft.frames}
         library={ctx.library}
         onLibrary={ctx.setLibrary}
+        onMagic={setSheet}
         onPick={(frameId, videoId) => {
           const frames = { ...draft.frames };
           if (videoId) frames[frameId] = videoId;
@@ -164,10 +176,13 @@ export function PageEditor({ ctx, pageId }: { ctx: Ctx; pageId: string }) {
         <button className="c-btn" disabled={busy} onClick={() => void duplicate()}>
           Duplicate
         </button>
-        <button className="c-btn is-danger" disabled={busy || ctx.state.pages.length <= 1} onClick={remove}>
+        <button className="c-btn is-danger" disabled={busy || ctx.state.pages.length <= 1 || isDefaultPage(draft)} onClick={remove}>
           Delete
         </button>
       </div>
+      {isDefaultPage(draft) ? (
+        <p className="c-note">This is the example page for {layout.name}. You can change it, but not delete it.</p>
+      ) : null}
     </>
   );
 }

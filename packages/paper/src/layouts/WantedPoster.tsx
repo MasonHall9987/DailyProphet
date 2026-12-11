@@ -3,11 +3,11 @@ import { Page } from '../blocks/Page';
 import { VideoFrame } from '../blocks/VideoFrame';
 import type { LayoutDef, PaperProps } from '../types';
 
-function WantedPosterPage({ text, videos }: PaperProps) {
+function WantedPosterPage({ text, videos, stills }: PaperProps) {
   return (
     <Page className="dp-paper dp-wanted">
       <FitText text={text.title ?? ''} max={150} className="dp-wanted-title dp-display" />
-      <VideoFrame src={videos.photo} className="dp-wanted-photo dp-sepia" />
+      <VideoFrame src={videos.photo} still={stills?.photo} className="dp-wanted-photo dp-sepia" />
       <div className="dp-wanted-plaque">
         <FitText text={text.caution ?? ''} max={46} className="dp-wanted-caution dp-jenna" />
         <FitText text={text.warning ?? ''} max={40} className="dp-wanted-warning dp-jenna" />

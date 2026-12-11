@@ -115,7 +115,7 @@ export const MAGIC_ERROR_TEXT: Record<MagicErrorCode, string> = {
   'over-budget': "You've used this month's allowance for moving photos. It starts fresh on the 1st.",
   offline: "The tablet can't reach the internet right now. Check its Wi-Fi, then try again.",
   refused: 'The picture or the idea was turned down by the service. Try a different picture or wording.',
-  timeout: 'That took too long, so it was stopped. It did not count against your allowance.',
+  timeout: 'That took too long, so it was stopped. Please try again.',
   'bad-photo': "That picture couldn't be read. Try a different one.",
   failed: 'Something went wrong making that. It did not count against your allowance. Please try again.',
 };
@@ -179,12 +179,16 @@ export interface MagicSlot {
   example: string;
 }
 
-/** Claude writes the words for (some of) a page's slots. `current` is the page's other words, for context. */
+/**
+ * Claude writes the words for (some of) a page's slots. `current` is the page's words as they are now;
+ * with `change`, Claude applies Mom's change to them instead of writing something new.
+ */
 export async function writeMagicWords(req: {
   idea: string;
   layoutName: string;
   slots: MagicSlot[];
   current?: Record<string, string>;
+  change?: string;
 }): Promise<{ text: Record<string, string>; budget: MagicBudget }> {
   const res = await magicFetch('/api/magic/words', {
     method: 'POST',
@@ -192,6 +196,35 @@ export async function writeMagicWords(req: {
     body: JSON.stringify(req),
   });
   return res.json();
+}
+
+/**
+ * The video prompt for one picture, for Mom to read before anything is made: written from her wish, or
+ * (with `current` and `change`) that prompt changed the way she asked. About a cent.
+ */
+export async function writeMagicScene(req: {
+  photoId: string;
+  wish: string;
+  frameLabel?: string;
+  current?: string;
+  change?: string;
+}): Promise<{ prompt: string; budget: MagicBudget }> {
+  const res = await magicFetch('/api/magic/scene', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  return res.json();
+}
+
+/** One picture to bring to life: its own length, wish and (approved) prompt. */
+export interface MagicClipRequest {
+  photoId: string;
+  frameLabel?: string;
+  seconds: number;
+  wish: string;
+  /** The prompt Mom saw and approved; without one, the tablet asks Claude just before sending. */
+  prompt?: string;
 }
 
 export interface MagicJob {
@@ -208,14 +241,11 @@ export interface MagicJob {
 
 /**
  * Starts one loop per clip, all at once or not at all: the tablet checks the month's allowance for
- * the whole lot first, then charges the estimate straight away. `wish` is the idea (for one picture
- * or the whole page); Claude turns it into a loop-safe motion for each picture. jobIds are in clip order.
+ * the whole lot first, then charges the estimate straight away. jobIds are in clip order.
  */
 export async function startMagicVideos(req: {
-  wish: string;
-  seconds: number;
   templates: string[];
-  clips: Array<{ photoId: string; frameLabel?: string }>;
+  clips: MagicClipRequest[];
 }): Promise<{ jobIds: string[]; budget: MagicBudget }> {
   const res = await magicFetch('/api/magic/videos', {
     method: 'POST',

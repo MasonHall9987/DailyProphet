@@ -27,6 +27,15 @@ export function newPage(layout: LayoutDef, name: string = layout.name, id: strin
   return { id, name, layoutId: layout.id, frames: {}, text: defaultText(layout) };
 }
 
+/**
+ * Each template's default page: the starter page whose id is the template's id. It is the example
+ * shown when choosing a template, can be changed like any page, but can't be deleted (and is put
+ * back if it goes missing).
+ */
+export function isDefaultPage(page: SavedPage): boolean {
+  return page.id === page.layoutId;
+}
+
 /** A copy of a page with a new id and "copy" in its name. */
 export function duplicatePage(page: SavedPage, id: string = newPageId()): SavedPage {
   const name = `${page.name} copy`.slice(0, MAX_PAGE_NAME);
@@ -161,6 +170,16 @@ export function validateState(raw: unknown, layouts: LayoutDef[]): PaperState {
     rotateBase = { ...base.rotate, pageIds: pages.map((p) => p.id) };
   } else {
     pages = base.pages;
+  }
+
+  // Every template keeps its default page (making room under the page limit if need be).
+  for (const layout of layouts) {
+    if (pages.some((p) => p.id === layout.id)) continue;
+    if (pages.length >= MAX_PAGES) {
+      const last = pages.map((p) => isDefaultPage(p)).lastIndexOf(false);
+      if (last >= 0) pages.splice(last, 1);
+    }
+    pages.push(newPage(layout, layout.name, layout.id));
   }
 
   const ids = new Set(pages.map((p) => p.id));

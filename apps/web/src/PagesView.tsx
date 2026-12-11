@@ -1,4 +1,4 @@
-import { LAYOUTS, MAX_PAGES, newPage, type LayoutDef, type SavedPage } from '@dp/paper';
+import { LAYOUTS, MAX_PAGES, isDefaultPage, newPage, type LayoutDef, type SavedPage } from '@dp/paper';
 import { useEffect, useState } from 'react';
 import { getMagicBudget, type MagicBudget } from './api';
 import { errorText, type Ctx } from './ctx';
@@ -124,6 +124,7 @@ export function PagesView({ ctx }: { ctx: Ctx }) {
                 <strong className="c-card-name">{p.name}</strong>
                 <span className="c-card-kind">{layout.name}</span>
                 {p.id === onScreen ? <span className="c-badge">Showing now</span> : null}
+                {isDefaultPage(p) ? <span className="c-card-kind">⭐ Example page for {layout.name}</span> : null}
                 {inRotation && !shuffling && list ? <span className="c-card-kind">Rotation step {pos + 1}</span> : null}
                 <div className="c-card-actions">
                   <button className="c-btn" onClick={() => ctx.go(`/page/${encodeURIComponent(p.id)}`)}>

@@ -1,7 +1,6 @@
 import { LAYOUTS, type FrameSlot, type LayoutDef } from '@dp/paper';
 import { useEffect, useRef, useState } from 'react';
 import { deleteVideo, getLibrary, getMagicBudget, patchVideo, uploadVideo, videoFits, type LibraryVideo, type MagicBudget } from './api';
-import { MagicWizard } from './MagicWizard';
 
 interface Props {
   layout: LayoutDef;
@@ -12,6 +11,8 @@ interface Props {
   onPick: (frameId: string, videoId: string | undefined) => void;
   /** Called after an upload has been deleted from the tablet. */
   onDeleted: (videoId: string) => void;
+  /** "Make a moving photo" for a frame (the page editor opens the scene maker). */
+  onMagic: (frame: FrameSlot) => void;
 }
 
 const layoutName = (id: string) => LAYOUTS.find((l) => l.id === id)?.name;
@@ -26,7 +27,7 @@ function tagSummary(video: LibraryVideo): string {
  * Frame-by-frame video choice for one page: this template's videos (and untagged ones) with a
  * "Show all videos" switch, plus adding, tagging and deleting Mom's own videos.
  */
-export function VideoPicker({ layout, picks, library, onLibrary, onPick, onDeleted }: Props) {
+export function VideoPicker({ layout, picks, library, onLibrary, onPick, onDeleted, onMagic }: Props) {
   const [progress, setProgress] = useState<{ name: string; fraction: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -34,7 +35,6 @@ export function VideoPicker({ layout, picks, library, onLibrary, onPick, onDelet
   const fileInput = useRef<HTMLInputElement>(null);
   // "Make a moving photo" only appears when the tablet has its keys; null until we know.
   const [magic, setMagic] = useState<MagicBudget | null>(null);
-  const [wizardFrame, setWizardFrame] = useState<FrameSlot | null>(null);
   useEffect(() => {
     getMagicBudget().then((b) => setMagic(b.available ? b : null), () => setMagic(null));
   }, []);
@@ -132,27 +132,13 @@ export function VideoPicker({ layout, picks, library, onLibrary, onPick, onDelet
             ))}
           </div>
           {magic ? (
-            <button className="c-btn c-magic" onClick={() => setWizardFrame(f)}>
+            <button className="c-btn c-magic" onClick={() => onMagic(f)}>
               ✨ Make a moving photo
             </button>
           ) : null}
         </div>
       ))}
 
-      {magic && wizardFrame ? (
-        <MagicWizard
-          layout={layout}
-          frame={wizardFrame}
-          budget={magic}
-          onBudget={(b) => setMagic(b.available ? b : null)}
-          onLibrary={onLibrary}
-          onUse={(videoId) => {
-            onPick(wizardFrame.id, videoId);
-            setWizardFrame(null);
-          }}
-          onClose={() => setWizardFrame(null)}
-        />
-      ) : null}
 
       {library.filter((v) => v.status === 'failed').map((v) => (
         <p key={v.id} className="c-error">

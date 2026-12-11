@@ -21,11 +21,21 @@ export interface TextSlot {
   default: string;
 }
 
+/** A still picture standing in a frame (control page only): one being made into a moving picture, or about to be. */
+export interface FrameStill {
+  /** Image URL, shown when the frame has no video yet. */
+  src?: string | undefined;
+  /** Show the waving wand: a moving picture for this frame is being made. */
+  making?: boolean | undefined;
+}
+
 /** What a layout component receives. */
 export interface PaperProps {
   text: Record<string, string>;
   /** frameId -> playable video URL (undefined = empty frame). */
   videos: Record<string, string | undefined>;
+  /** frameId -> still picture / "being made" state. Never set on the tablet display. */
+  stills?: Record<string, FrameStill | undefined>;
 }
 
 export interface LayoutDef {

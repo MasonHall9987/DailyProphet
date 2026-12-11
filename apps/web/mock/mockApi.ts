@@ -7,7 +7,7 @@ import type { Plugin } from 'vite';
  * Dev-only stand-in for the tablet's Kotlin server: same /api shapes, in-memory state.
  * The real server must keep these routes identical.
  *
- * "Make a moving photo" is faked here with canned ideas and a sample clip after ~5 s, so the wizard
+ * "Make a moving photo" is faked here with canned ideas, prompts and words, and a sample clip after ~15 s, so the wizard
  * can be built and tried without spending money. Dev switches (open in a browser tab, or curl):
  *   /api/mock/magic?keys=0         pretend no keys are set (the button disappears)
  *   /api/mock/magic?keys=1         keys are set again
@@ -15,7 +15,8 @@ import type { Plugin } from 'vite';
  *   /api/mock/magic?cap=300        the monthly cap in cents
  *   /api/mock/magic?offline=1      the tablet has no internet (starting a clip answers 'offline')
  * and in the wizard's idea box: a wish containing "fail" fails as refused, "timeout" as timed out.
- * "Make a new page" also asks for words: they are canned, built from the idea you type.
+ * "Make a new page" also asks for words and scene prompts: they are canned, built from what you type
+ * (a wish or change containing "refuse" is refused).
  */
 export function mockApi(): Plugin {
   let state: unknown = null;
@@ -51,7 +52,7 @@ export function mockApi(): Plugin {
 
   // ---- fake "Make a moving photo" ----
   // Wan 3.0 at 480p: $0.05 per second (the spike's pick).
-  const MAGIC_PRICES: Record<string, number> = { '5': 25, '10': 50 };
+  const MAGIC_PRICES: Record<string, number> = Object.fromEntries([5, 6, 7, 8, 9, 10].map((s) => [String(s), s * 5]));
   const WORDS_CENTS = 1;
   const magic = { keys: true, capCents: 1500, spentCents: 0, offline: false };
   const magicPhotos = new Map<string, { bytes: Buffer; aspect: number }>();
@@ -177,7 +178,7 @@ export function mockApi(): Plugin {
         }
         if (url === '/magic/words' && req.method === 'POST') {
           void body(req).then((raw) => {
-            let j: { idea?: string; slots?: Array<{ id: string; label: string; maxLength: number; multiline: boolean; example: string }> };
+            let j: { idea?: string; change?: string; slots?: Array<{ id: string; label: string; maxLength: number; multiline: boolean; example: string }> };
             try {
               j = JSON.parse(raw.toString());
             } catch {
@@ -185,46 +186,81 @@ export function mockApi(): Plugin {
             }
             if (!j.idea?.trim() || !Array.isArray(j.slots) || j.slots.length === 0) return json(400, { error: 'failed' });
             if (magic.offline) return json(503, { error: 'offline' });
-            if (j.idea.toLowerCase().includes('refuse')) return json(422, { error: 'refused' });
+            if (`${j.idea} ${j.change ?? ''}`.toLowerCase().includes('refuse')) return json(422, { error: 'refused' });
             if (magic.spentCents + WORDS_CENTS > magic.capCents) return json(402, { error: 'over-budget' });
             magic.spentCents += WORDS_CENTS;
-            const text = fakeWords(j.idea.trim(), j.slots);
+            const change = j.change?.trim();
+            const text = fakeWords(change ? `${j.idea.trim().split('\n')[0]} (${change})` : j.idea.trim().split('\n')[0]!, j.slots);
             setTimeout(() => json(200, { text, budget: magicBudget() }), 1500); // Claude takes a moment to write
           });
           return;
         }
-        if (url === '/magic/videos' && req.method === 'POST') {
+        if (url === '/magic/scene' && req.method === 'POST') {
           void body(req).then((raw) => {
-            let j: { wish?: string; seconds?: number; templates?: string[]; clips?: Array<{ photoId?: string }> };
+            let j: { photoId?: string; wish?: string; frameLabel?: string; current?: string; change?: string };
             try {
               j = JSON.parse(raw.toString());
             } catch {
               return json(400, { error: 'failed' });
             }
-            const price = MAGIC_PRICES[String(j.seconds)];
+            const wish = j.wish?.trim() ?? '';
+            const change = j.change?.trim();
+            if (!wish || wish.length > 300 || (change && !j.current?.trim())) return json(400, { error: 'failed' });
+            if (!j.photoId || !magicPhotos.has(j.photoId)) return json(404, { error: 'bad-photo' });
+            if (magic.offline) return json(503, { error: 'offline' });
+            if (`${wish} ${change ?? ''}`.toLowerCase().includes('refuse')) return json(422, { error: 'refused' });
+            if (magic.spentCents + WORDS_CENTS > magic.capCents) return json(402, { error: 'over-budget' });
+            magic.spentCents += WORDS_CENTS;
+            const prompt = change
+              ? `${j.current!.trim()} Also: ${change.replace(/[.!]+$/, '')}, keeping the camera still and ending exactly as it began.`
+              : `A still sepia photograph${j.frameLabel ? ` (${j.frameLabel.toLowerCase()})` : ''}; the camera never moves. ${wish.replace(/[.!]+$/, '')}, slowly and gently, then everything settles back exactly where it started.`;
+            setTimeout(() => json(200, { prompt: prompt.slice(0, 900), budget: magicBudget() }), 1200);
+          });
+          return;
+        }
+        if (url === '/magic/videos' && req.method === 'POST') {
+          void body(req).then((raw) => {
+            let j: {
+              wish?: string;
+              seconds?: number;
+              templates?: string[];
+              clips?: Array<{ photoId?: string; seconds?: number; prompt?: string; wish?: string }>;
+            };
+            try {
+              j = JSON.parse(raw.toString());
+            } catch {
+              return json(400, { error: 'failed' });
+            }
             const clips = j.clips ?? [];
+            const each = clips.map((c) => ({ seconds: c.seconds ?? j.seconds, wish: (c.wish ?? j.wish)?.trim(), prompt: c.prompt?.trim() }));
+            const prices = each.map((c) => MAGIC_PRICES[String(c.seconds)]);
             const photos = clips.map((c) => (c.photoId ? magicPhotos.get(c.photoId) : undefined));
-            if (!price || clips.length === 0 || clips.length > 4 || photos.some((p) => !p) || !j.wish?.trim()) return json(400, { error: 'failed' });
+            if (clips.length === 0 || clips.length > 4 || photos.some((p) => !p) || prices.some((p) => !p) || each.some((c) => !c.wish)) {
+              return json(400, { error: 'failed' });
+            }
             if (magic.offline) return json(503, { error: 'offline' });
             // All or nothing: the whole page has to fit in what is left this month.
-            if (magic.spentCents + price * clips.length > magic.capCents) return json(402, { error: 'over-budget' });
+            const total = prices.reduce((a, b) => a! + b!, 0)!;
+            if (magic.spentCents + total > magic.capCents) return json(402, { error: 'over-budget' });
             const templates = (j.templates ?? []).filter((t) => TEMPLATE_ID.test(t));
             const jobIds = clips.map((c, i) => {
+              const price = prices[i]!;
               magic.spentCents += price;
               const photo = photos[i]!;
               const job: MagicJob = {
                 id: `m-${Math.random().toString(16).slice(2, 10).padEnd(8, '0')}`,
                 photoId: c.photoId!,
-                wish: j.wish!.trim().slice(0, 300),
-                seconds: j.seconds!,
+                wish: each[i]!.wish!.slice(0, 300),
+                seconds: each[i]!.seconds!,
                 templates,
                 status: 'making',
                 costCents: price,
                 createdAt: Date.now(),
               };
               magicJobs.unshift(job);
+              const said = `${job.wish} ${each[i]!.prompt ?? ''}`;
               setTimeout(() => {
-                const wish = job.wish.toLowerCase();
+                const wish = said.toLowerCase();
                 if (wish.includes('fail')) return failMagicJob(job, 'refused');
                 if (wish.includes('timeout')) return failMagicJob(job, 'timeout');
                 // "Adopt" a sample clip into the library, as the tablet does with the finished loop.
@@ -237,7 +273,7 @@ export function mockApi(): Plugin {
                 setTimeout(() => (up.status = 'ready'), 1500);
                 job.videoId = id;
                 job.status = 'done';
-              }, 5000 + i * 2500);
+              }, 15000 + i * 4000);
               return job.id;
             });
             json(202, { jobIds, budget: magicBudget() });

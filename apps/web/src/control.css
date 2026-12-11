@@ -94,7 +94,30 @@ body { margin: 0; background: #efe6d0; font-family: 'IM Fell English', Georgia, 
 .m-template { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 2px solid #1b140c; border-radius: 10px; background: #f7f0de; color: #1b140c; cursor: pointer; }
 .m-template .c-thumb { flex: none; width: 100%; }
 .m-template strong { font-size: 20px; }
-.m-pic { display: flex; flex-direction: column; gap: 8px; }
+
+/* Scene by scene: picture, what should happen, how long; then the prompt to approve. */
+.m-scene { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid #1b140c; border-radius: 10px; background: #f7f0de; }
+.m-scene-head { display: flex; flex-direction: column; gap: 2px; }
+.m-scene-head strong { font-size: 22px; }
+.m-scene-head small { font-size: 15px; opacity: 0.75; }
+.m-label { font-size: 19px; font-weight: bold; margin-top: 4px; }
+.m-chips { display: flex; flex-direction: column; gap: 6px; }
+.m-chip { font-size: 17px; padding: 10px 12px; text-align: left; width: 100%; }
+.m-chip.is-on, .m-idea.is-on { box-shadow: 0 0 0 3px #b8860b; }
+.m-length { display: flex; flex-direction: column; gap: 6px; font-size: 19px; }
+.m-length input { width: 100%; min-width: 0; height: 36px; accent-color: #1b140c; }
+.m-pagepreview { width: min(100%, 300px); aspect-ratio: 1200 / 1920; margin: 0 auto; border: 3px solid #1b140c; }
+.m-prompt { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid #1b140c; border-radius: 10px; background: #f7f0de; }
+.m-prompt-head { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.m-prompt-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m-prompt-head strong { font-size: 20px; }
+.m-prompt-head small { font-size: 15px; opacity: 0.75; overflow-wrap: anywhere; }
+.m-prompt-still { width: 96px; flex: none; object-fit: cover; border: 2px solid #1b140c; filter: sepia(0.85); }
+.m-prompt-text { margin: 0; font-size: 19px; line-height: 1.4; padding: 10px 12px; background: #fffaf0; border-left: 4px solid #b8860b; border-radius: 4px; overflow-wrap: anywhere; }
+.m-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.m-row .c-btn { flex: 1 1 180px; }
+.m-panel textarea { font: inherit; font-size: 18px; padding: 10px; }
+.m-clips li { overflow-wrap: anywhere; }
 
 .m-panel { border: 2px dashed #1b140c; border-radius: 10px; padding: 12px; margin: 0 0 12px; background: #f7f0de; display: flex; flex-direction: column; gap: 8px; }
 .m-panel .c-field { margin-bottom: 0; }

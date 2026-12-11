@@ -28,12 +28,23 @@ data class MagicJob(
   val submittedAt: Long = 0,
   val videoId: String? = null,
   val errorCode: String? = null,
+  /** The video prompt Mom approved; when missing, Claude writes one from [wish] just before sending. */
+  val prompt: String? = null,
 ) {
   val submitted get() = statusUrl != null && responseUrl != null && requestId != null
 }
 
-/** One picture of a "make these videos" request. */
-data class ClipRequest(val photoId: String, val frameLabel: String?)
+/**
+ * One picture of a "make these videos" request. [seconds] and [wish] fall back to the request's own;
+ * [prompt] is the video prompt Mom already saw and approved (see [MagicService.scene]).
+ */
+data class ClipRequest(
+  val photoId: String,
+  val frameLabel: String?,
+  val seconds: Int? = null,
+  val prompt: String? = null,
+  val wish: String? = null,
+)
 
 /**
  * "Make a moving photo": keeps Mom's cropped pictures, asks Claude for ideas, words and loop-safe
@@ -116,15 +127,37 @@ class MagicService(
   }
 
   /** One Claude call for every text slot. Costs [MagicPrices.WORDS_CENTS], given back if the call fails. */
-  fun words(idea: String, layoutName: String, slots: List<WordSlot>, current: Map<String, String>): Map<String, String> {
+  fun words(idea: String, layoutName: String, slots: List<WordSlot>, current: Map<String, String>, change: String? = null): Map<String, String> {
     requireKeys()
-    if (idea.isBlank() || idea.length > 600 || layoutName.isBlank() || layoutName.length > 80 || slots.isEmpty() || slots.size > MAX_SLOTS) {
+    if ((change?.length ?: 0) > MAX_WISH || idea.isBlank() || idea.length > 600 || layoutName.isBlank() || layoutName.length > 80 || slots.isEmpty() || slots.size > MAX_SLOTS) {
       throw MagicException.badRequest()
     }
     if (slots.any { !SLOT_ID.matches(it.id) || it.maxLength !in 1..2000 || it.label.length > 80 || it.example.length > 2000 }) throw MagicException.badRequest()
     val charge = budget.charge(MagicPrices.WORDS_CENTS, "words", layoutName) ?: throw MagicException.overBudget()
     try {
-      return writer.words(idea.trim(), layoutName, slots, current)
+      return writer.words(idea.trim(), layoutName, slots, current, change?.trim()?.ifEmpty { null })
+    } catch (e: Exception) {
+      budget.refund(charge)
+      throw e
+    }
+  }
+
+  /**
+   * The video prompt for one picture, for Mom to read before anything is made: written from her [wish],
+   * or, with [current] and [change], that prompt changed the way she asked. Costs
+   * [MagicPrices.WORDS_CENTS], given back if the call fails.
+   */
+  fun scene(photoId: String, wish: String, frameLabel: String?, current: String?, change: String?): String {
+    requireKeys()
+    val cur = current?.trim()?.ifEmpty { null }
+    val chg = change?.trim()?.ifEmpty { null }
+    if (wish.isBlank() || wish.length > MAX_WISH || (cur?.length ?: 0) > MAX_PROMPT || (chg?.length ?: 0) > MAX_WISH || (chg != null && cur == null)) {
+      throw MagicException.badRequest()
+    }
+    val photo = photoBytes(photoId)
+    val charge = budget.charge(MagicPrices.WORDS_CENTS, "scene", frameLabel?.take(60) ?: "picture") ?: throw MagicException.overBudget()
+    try {
+      return writer.scenePrompt(wish.trim(), frameLabel?.trim()?.take(60)?.ifEmpty { null }, photo, cur, chg)
     } catch (e: Exception) {
       budget.refund(charge)
       throw e
@@ -136,28 +169,41 @@ class MagicService(
   /**
    * Starts one loop per clip. The whole page is charged first, all or nothing (402 over-budget when it
    * won't fit); each clip then runs by itself. Returns the job ids in the order of [clips].
+   * [wish] and [seconds] are defaults for clips that don't carry their own.
    */
-  fun startVideos(wish: String, seconds: Int, templates: List<String>, clips: List<ClipRequest>): List<String> {
+  fun startVideos(wish: String?, seconds: Int?, templates: List<String>, clips: List<ClipRequest>): List<String> {
     requireKeys()
-    if (wish.isBlank() || wish.length > 300 || seconds !in MagicPrices.SECONDS || clips.isEmpty() || clips.size > MAX_CLIPS) throw MagicException.badRequest()
+    if (clips.isEmpty() || clips.size > MAX_CLIPS) throw MagicException.badRequest()
     if (templates.size > UploadService.MAX_TEMPLATES || templates.any { !UploadService.TEMPLATE_ID.matches(it) }) throw MagicException.badRequest()
+    val resolved =
+      clips.map { c ->
+        val w = (c.wish ?: wish)?.trim().orEmpty()
+        val s = c.seconds ?: seconds ?: -1
+        val p = c.prompt?.trim()?.ifEmpty { null }
+        if (w.isEmpty() || w.length > MAX_WISH || s !in MagicPrices.SECONDS) throw MagicException.badRequest()
+        if (p != null && (p.length > MAX_PROMPT || p.any { it.isISOControl() && it != '\n' })) throw MagicException.badRequest()
+        Triple(w, s, p)
+      }
     for (c in clips) if (photoFile(c.photoId) == null) throw MagicException.badPhoto()
 
-    val each = MagicPrices.video(seconds)
-    val charges = budget.chargeAll(clips.map { Budget.Charge(each, "video", "${seconds}s ${MagicPrices.RESOLUTION}") }) ?: throw MagicException.overBudget()
+    val charges =
+      budget.chargeAll(resolved.map { (_, s, _) -> Budget.Charge(MagicPrices.video(s), "video", "${s}s ${MagicPrices.RESOLUTION}") })
+        ?: throw MagicException.overBudget()
     val now = clock()
     val made =
       clips.mapIndexed { i, c ->
+        val (w, s, p) = resolved[i]
         MagicJob(
           id = "m-" + UUID.randomUUID().toString().replace("-", "").take(8),
           photoId = c.photoId,
-          wish = wish.trim(),
+          wish = w,
           frameLabel = c.frameLabel?.trim()?.take(60)?.ifEmpty { null },
-          seconds = seconds,
+          seconds = s,
           templates = templates.distinct(),
           status = JobStatus.MAKING,
           chargeId = charges[i],
           createdAt = now,
+          prompt = p,
         )
       }
     synchronized(lock) {
@@ -228,7 +274,7 @@ class MagicService(
       val photo = try { photoBytes(job.photoId) } catch (e: MagicException) { return fail(job, e.wire, refund = true) }
       val sent =
         try {
-          val prompt = writer.motionPrompt(job.wish, job.frameLabel, photo)
+          val prompt = job.prompt ?: writer.scenePrompt(job.wish, job.frameLabel, photo, null, null)
           video.submit(photo, prompt, job.seconds)
         } catch (e: MagicException) {
           return fail(job, e.wire, refund = true)
@@ -324,6 +370,7 @@ class MagicService(
             j.responseUrl?.let { put("responseUrl", it) }
             j.videoId?.let { put("videoId", it) }
             j.errorCode?.let { put("errorCode", it) }
+            j.prompt?.let { put("prompt", it) }
           },
       )
     }
@@ -344,6 +391,7 @@ class MagicService(
           requestId = o.optString("requestId").ifEmpty { null }, statusUrl = o.optString("statusUrl").ifEmpty { null },
           responseUrl = o.optString("responseUrl").ifEmpty { null }, submittedAt = o.optLong("submittedAt"),
           videoId = o.optString("videoId").ifEmpty { null }, errorCode = o.optString("errorCode").ifEmpty { null },
+          prompt = o.optString("prompt").ifEmpty { null },
         )
       }.toMutableList()
     } catch (e: org.json.JSONException) {
@@ -357,6 +405,8 @@ class MagicService(
   companion object {
     const val MAX_CLIPS = 4
     const val MAX_SLOTS = 16
+    const val MAX_WISH = 300
+    const val MAX_PROMPT = 900
     const val MAX_JOBS = 100
     const val JOB_KEEP_MS = 7L * 24 * 3600 * 1000
     const val PHOTO_KEEP_MS = 14L * 24 * 3600 * 1000

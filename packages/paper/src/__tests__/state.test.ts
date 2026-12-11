@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../layouts';
-import { defaultState, duplicatePage, MAX_PAGES, newPage, resolveText, validateState } from '../state';
+import { defaultState, duplicatePage, isDefaultPage, MAX_PAGES, newPage, resolveText, validateState } from '../state';
 import type { PaperState } from '../types';
 
 const layout = LAYOUTS.find((l) => l.id === 'wanted-poster')!;
 const page = (over: Record<string, unknown> = {}) => ({ id: 'a', name: 'A', layoutId: layout.id, frames: {}, text: {}, ...over });
 const withPages = (pages: unknown[], extra: Record<string, unknown> = {}) => validateState({ pages, ...extra }, LAYOUTS);
+/** The given page ids followed by the default page of every template that isn't among them. */
+const plusDefaults = (ids: string[]) => [...ids, ...LAYOUTS.map((l) => l.id).filter((id) => !ids.includes(id))];
 
 describe('defaultState', () => {
   it('has one starter page per template, showing the first', () => {
@@ -32,7 +34,7 @@ describe('validateState', () => {
 
   it('drops pages with unknown templates, bad ids and duplicates', () => {
     const s = withPages([page(), page({ id: 'b', layoutId: 'gone' }), page({ id: 'bad id!' }), page({ name: 'dup' })]);
-    expect(s.pages.map((p) => p.id)).toEqual(['a']);
+    expect(s.pages.map((p) => p.id)).toEqual(plusDefaults(['a']));
   });
 
   it('drops unknown frames and text slots and trims text to the slot limit', () => {
@@ -48,7 +50,9 @@ describe('validateState', () => {
   it('names an unnamed page after its template and caps the page count', () => {
     expect(withPages([page({ name: '  ' })]).pages[0]!.name).toBe(layout.name);
     const many = Array.from({ length: MAX_PAGES + 10 }, (_, i) => page({ id: `p${i}` }));
-    expect(withPages(many).pages).toHaveLength(MAX_PAGES);
+    const capped = withPages(many).pages;
+    expect(capped).toHaveLength(MAX_PAGES);
+    expect(capped.filter(isDefaultPage).map((p) => p.id)).toEqual(LAYOUTS.map((l) => l.id));
   });
 
   it('drops saved pages and rotation entries for a removed template', () => {
@@ -56,7 +60,7 @@ describe('validateState', () => {
       showing: { pageId: 'bl', since: 1 },
       rotate: { enabled: true, minutes: 5, order: 'in-order', pageIds: ['bl', 'a'] },
     });
-    expect(s.pages.map((p) => p.id)).toEqual(['a']);
+    expect(s.pages.map((p) => p.id)).toEqual(plusDefaults(['a']));
     expect(s.showing.pageId).toBe('a');
     expect(s.rotate.pageIds).toEqual(['a']);
   });
@@ -108,7 +112,7 @@ describe('migration from the one-page-per-template state', () => {
 
   it('makes one page per template with picks or words and shows the live one', () => {
     const s = validateState(old, LAYOUTS);
-    expect(s.pages).toHaveLength(1);
+    expect(s.pages.map((p) => p.id)).toEqual(plusDefaults([layout.id]));
     expect(s.pages[0]).toMatchObject({ id: layout.id, layoutId: layout.id, name: layout.name, frames: { photo: 'a.mp4' } });
     expect(s.pages[0]!.text.title).toBe('Hi');
     expect(s.showing.pageId).toBe(layout.id);
@@ -117,7 +121,7 @@ describe('migration from the one-page-per-template state', () => {
 
   it('keeps every template that had content, plus the live one even if empty', () => {
     const s = validateState({ layoutId: 'front-page', frameVideos: { [layout.id]: { photo: 'a.mp4' } } }, LAYOUTS);
-    expect(s.pages.map((p) => p.id)).toEqual(['front-page', layout.id]);
+    expect(s.pages.map((p) => p.id)).toEqual(plusDefaults(['front-page', layout.id]));
     expect(s.showing.pageId).toBe('front-page');
   });
 
@@ -127,8 +131,19 @@ describe('migration from the one-page-per-template state', () => {
 
   it('drops the removed Blackletter template without a crash', () => {
     const s = validateState({ layoutId: 'blackletter', frameVideos: { blackletter: { photo: 'a.mp4' } }, text: { blackletter: { headline: 'x' } } }, LAYOUTS);
-    expect(s.pages.map((p) => p.layoutId)).toEqual([LAYOUTS[0]!.id]);
+    expect(s.pages.map((p) => p.layoutId)).toEqual(plusDefaults([LAYOUTS[0]!.id]));
     expect(s.showing.pageId).toBe(LAYOUTS[0]!.id);
+  });
+});
+
+describe('default pages', () => {
+  it('puts back a deleted default page, keeping the rest in order', () => {
+    const s = defaultState(LAYOUTS);
+    const without = { ...s, pages: s.pages.filter((p) => p.id !== layout.id) };
+    const back = validateState(JSON.parse(JSON.stringify(without)), LAYOUTS);
+    expect(back.pages.map((p) => p.id)).toEqual([...without.pages.map((p) => p.id), layout.id]);
+    expect(isDefaultPage(back.pages.at(-1)!)).toBe(true);
+    expect(isDefaultPage(newPage(layout))).toBe(false);
   });
 });
 
