@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../layouts';
 import { defaultState, resolveText, validateState } from '../state';
 
-const layout = LAYOUTS[0]!;
+const layout = LAYOUTS.find((l) => l.id === 'wanted-poster')!;
 
 describe('validateState', () => {
   it('returns the default for garbage input', () => {
@@ -12,7 +12,7 @@ describe('validateState', () => {
   });
 
   it('falls back to the first layout when the id is unknown', () => {
-    expect(validateState({ layoutId: 'gone' }, LAYOUTS).layoutId).toBe(layout.id);
+    expect(validateState({ layoutId: 'gone' }, LAYOUTS).layoutId).toBe(LAYOUTS[0]!.id);
   });
 
   it('drops unknown layouts, frames and text slots', () => {

@@ -71,6 +71,8 @@ export default function App() {
           overScrollMode="never"
           scrollEnabled={false}
           setBuiltInZoomControls={false}
+          // Ignore the tablet's system font-size setting: the page is drawn at a fixed design size.
+          textZoom={100}
           androidLayerType="hardware"
           onError={reload}
           onHttpError={reload}

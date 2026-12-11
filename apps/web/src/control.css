@@ -1,7 +1,7 @@
 body { margin: 0; background: #efe6d0; font-family: 'IM Fell English', Georgia, serif; color: #1b140c; }
 .c-root { max-width: 640px; margin: 0 auto; padding: 16px 16px 96px; }
 .c-title { font-family: 'UnifrakturMaguntia', serif; font-size: 40px; margin: 8px 0 16px; text-align: center; }
-.c-layouts { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; }
+.c-layouts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .c-layouts button, .c-strip button { font: inherit; border: 2px solid #1b140c; background: #f7f0de; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
 .is-on { background: #1b140c !important; color: #f7f0de; }
 .c-preview { width: 100%; aspect-ratio: 1200 / 1920; border: 3px solid #1b140c; }
