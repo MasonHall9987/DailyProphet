@@ -7,6 +7,6 @@ interface AssetSource {
   /** Opens a bundled file, or returns null when it doesn't exist. */
   fun open(path: String): InputStream?
 
-  /** Names of the files directly inside a bundled directory. */
+  /** Names of the files and folders directly inside a bundled directory (as Android's asset list does). */
   fun list(dir: String): List<String>
 }

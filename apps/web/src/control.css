@@ -30,3 +30,42 @@ body { margin: 0; background: #efe6d0; font-family: 'IM Fell English', Georgia, 
 .c-times { display: flex; gap: 12px; flex-wrap: wrap; }
 .c-times .c-field { flex: 1 1 140px; }
 .c-note { font-size: 14px; opacity: 0.7; margin: 8px 0 0; }
+
+/* ---- pages, editor, settings ---- */
+.c-root { padding-bottom: 32px; }
+.c-status { text-align: center; font-size: 18px; margin: 0 0 12px; }
+.c-bar { display: flex; gap: 8px; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; }
+.c-btn { font: inherit; font-size: 17px; border: 2px solid #1b140c; background: #f7f0de; color: #1b140c; border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+.c-btn:disabled { opacity: 0.5; cursor: default; }
+.c-btn.is-primary { background: #1b140c; color: #f7f0de; }
+.c-btn.is-danger { border-color: #8a1c10; color: #8a1c10; }
+.c-back { margin-bottom: 12px; }
+.c-h2 { font-family: 'UnifrakturMaguntia', serif; font-size: 28px; margin: 16px 0 8px; }
+.c-choose h2 { margin-top: 0; }
+.c-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.c-card { display: flex; gap: 12px; border: 2px solid #1b140c; border-radius: 10px; background: #f7f0de; padding: 10px; }
+.c-card.is-showing { box-shadow: 0 0 0 3px #b8860b; }
+.c-thumb { flex: 0 0 96px; width: 96px; aspect-ratio: 1200 / 1920; border: 2px solid #1b140c; background: #000; }
+.c-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.c-card-name { font-size: 20px; overflow-wrap: anywhere; }
+.c-card-kind { font-size: 15px; opacity: 0.75; }
+.c-badge { align-self: flex-start; background: #b8860b; color: #fffaf0; border-radius: 12px; padding: 2px 10px; font-size: 14px; }
+.c-card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.c-card-rotate { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.c-card-rotate .c-check { margin: 0; }
+.c-updown button { font: 700 18px/1 system-ui, sans-serif; width: 40px; height: 36px; border: 2px solid #1b140c; background: #fffaf0; border-radius: 8px; margin-left: 6px; cursor: pointer; }
+.c-updown button:disabled { opacity: 0.35; }
+.c-actions { display: grid; gap: 10px; margin-top: 16px; }
+.c-field select { font: inherit; font-size: 18px; padding: 10px; border: 2px solid #1b140c; border-radius: 8px; background: #fffaf0; }
+.c-seg { display: flex; margin-bottom: 12px; }
+.c-seg button { flex: 1; font: inherit; font-size: 18px; padding: 10px; border: 2px solid #1b140c; background: #f7f0de; cursor: pointer; }
+.c-seg button:first-child { border-radius: 8px 0 0 8px; }
+.c-seg button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.c-section h3, .c-mine h3 { font-size: 20px; margin: 16px 0 8px; }
+.c-mine ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.c-mine-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.c-mine-name { display: flex; flex-direction: column; min-width: 0; }
+.c-mine-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-mine-name small { opacity: 0.7; }
+.c-tags { margin: 8px 0 4px 8px; }
+.c-error { color: #8a1c10; }

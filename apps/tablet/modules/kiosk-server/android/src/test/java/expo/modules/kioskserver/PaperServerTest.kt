@@ -37,6 +37,10 @@ class PaperServerTest {
     File(presets, "clip-b.mp4").writeBytes(video)
     File(presets, "clip-a.mp4").writeBytes(byteArrayOf(1, 2, 3))
     File(presets, "notes.txt").writeText("not a video")
+    File(presets, "front-page").mkdirs()
+    File(presets, "front-page/clip-c.mp4").writeBytes(byteArrayOf(7, 8))
+    File(presets, "Not A Template").mkdirs()
+    File(presets, "Not A Template/hidden.mp4").writeBytes(byteArrayOf(1))
     File(tmp.root, "secret.txt").writeText("top secret")
     server = PaperServer(0, DirAssets(root), presets, StateStore(File(tmp.root, "data/state.json")), UploadService(tmp.newFolder("uploads"), FakeProcessor()))
     server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
@@ -134,7 +138,17 @@ class PaperServerTest {
 
   @Test fun putRejectsOversizedBodies() {
     val big = """{"x":"${"a".repeat(PaperServer.MAX_STATE_BYTES)}"}"""
-    assertEquals(400, request("/api/state", "PUT", big).code)
+    // The server refuses on the Content-Length without reading the body, so a body this big can
+    // also surface client-side as a broken pipe; either way nothing is saved.
+    val code = try { request("/api/state", "PUT", big).code } catch (e: java.io.IOException) { 400 }
+    assertEquals(400, code)
+    assertEquals("null", request("/api/state").text)
+  }
+
+  @Test fun putAcceptsAStateWellOver64KbForFiftyPages() {
+    val body = """{"pages":[{"id":"a","text":{"x":"${"a".repeat(200 * 1024)}"}}]}"""
+    assertEquals(204, request("/api/state", "PUT", body).code)
+    assertEquals(body, request("/api/state").text)
   }
 
   @Test fun deleteOnStateIs405() = assertEquals(405, request("/api/state", "DELETE").code)
@@ -143,15 +157,25 @@ class PaperServerTest {
 
   // ------------------------------------------------------------ library
 
-  @Test fun libraryListsOnlyVideosSortedByName() {
+  @Test fun libraryListsOnlyVideosSortedByNameThenTemplateFolders() {
     val arr = JSONArray(request("/api/library").text)
-    assertEquals(2, arr.length())
+    assertEquals(3, arr.length())
     val first = arr.getJSONObject(0)
     assertEquals("clip-a.mp4", first.getString("id"))
     assertEquals("clip-a", first.getString("name"))
     assertEquals("/media/presets/clip-a.mp4", first.getString("url"))
     assertTrue(first.getBoolean("preset"))
+    assertEquals(0, first.getJSONArray("templates").length())
     assertEquals("clip-b.mp4", arr.getJSONObject(1).getString("id"))
+  }
+
+  @Test fun presetsInATemplateFolderAreTaggedForThatTemplate() {
+    val item = JSONArray(request("/api/library").text).getJSONObject(2)
+    assertEquals("front-page/clip-c.mp4", item.getString("id"))
+    assertEquals("clip-c", item.getString("name"))
+    assertEquals("/media/presets/front-page/clip-c.mp4", item.getString("url"))
+    assertEquals(listOf("front-page"), (0 until item.getJSONArray("templates").length()).map { item.getJSONArray("templates").getString(it) })
+    assertEquals(200, request(item.getString("url")).code)
   }
 
   // -------------------------------------------------------------- media

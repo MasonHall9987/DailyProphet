@@ -1,129 +1,75 @@
-import { LAYOUTS, resolveText, validateState, type PaperState } from '@dp/paper';
-import { StrictMode, useEffect, useState } from 'react';
+import { LAYOUTS, validateState, type PaperState } from '@dp/paper';
+import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { getLibrary, getState, putState, resolveVideos, type LibraryVideo } from './api';
-import { VideoPicker } from './VideoPicker';
+import { getLibrary, getState, putState, type LibraryVideo } from './api';
+import type { Ctx } from './ctx';
+import { PageEditor } from './PageEditor';
+import { PagesView } from './PagesView';
+import { SettingsView } from './SettingsView';
 import './control.css';
+
+/** "#/page/abc" -> "/page/abc"; no hash is the pages list. */
+const readRoute = () => decodeURIComponent(window.location.hash.replace(/^#/, '')) || '/';
 
 function Control() {
   const [state, setState] = useState<PaperState | null>(null);
   const [library, setLibrary] = useState<LibraryVideo[]>([]);
-  const [sent, setSent] = useState(false);
+  const [route, setRoute] = useState(readRoute);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const guard = useRef<(() => boolean) | null>(null);
+  const shownHash = useRef(window.location.hash);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
-    getState().then(setState);
-    getLibrary().then(setLibrary);
+    getState().then(setState, () => setLoadError("Can't reach the tablet. Check the Wi-Fi, then reload."));
+    getLibrary().then(setLibrary, () => undefined);
   }, []);
 
-  if (!state) return <p className="c-loading">Loading…</p>;
-  const layout = LAYOUTS.find((l) => l.id === state.layoutId) ?? LAYOUTS[0];
-  if (!layout) return null;
+  // The URL hash is the route, so the phone's Back button works. A view with unsaved work can
+  // veto a change; then the old hash is put back and the view stays as it was.
+  useEffect(() => {
+    const onHash = () => {
+      if (window.location.hash === shownHash.current) return;
+      if (guard.current && !guard.current()) {
+        window.location.replace(shownHash.current || '#/');
+        return;
+      }
+      shownHash.current = window.location.hash;
+      setRoute(readRoute());
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
-  const edit = (next: PaperState) => {
-    setState(validateState(next, LAYOUTS));
-    setSent(false);
-  };
-  const text = resolveText(layout, state);
+  const go = useCallback((path: string) => {
+    window.location.hash = path;
+  }, []);
+  const setGuard = useCallback((g: (() => boolean) | null) => {
+    guard.current = g;
+  }, []);
+
+  const update = useCallback((change: (s: PaperState) => PaperState) => {
+    const run = queue.current.then(async () => {
+      const fresh = await getState();
+      const next = validateState(change(fresh), LAYOUTS);
+      await putState(next);
+      setState(next);
+      return next;
+    });
+    queue.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  if (loadError) return <p className="c-loading">{loadError}</p>;
+  if (!state) return <p className="c-loading">Loading…</p>;
+
+  const ctx: Ctx = { state, library, setLibrary, update, go, setGuard };
+  const pageId = route.startsWith('/page/') ? route.slice('/page/'.length) : null;
 
   return (
     <main className="c-root">
       <h1 className="c-title">The Daily Prophet</h1>
-
-      <nav className="c-layouts">
-        {LAYOUTS.map((l) => (
-          <button
-            key={l.id}
-            className={l.id === layout.id ? 'is-on' : ''}
-            onClick={() => edit({ ...state, layoutId: l.id })}
-          >
-            {l.name}
-          </button>
-        ))}
-      </nav>
-
-      <div className="c-preview">
-        <layout.Component text={text} videos={resolveVideos(state, layout.id, library)} />
-      </div>
-
-      <VideoPicker
-        layout={layout}
-        state={state}
-        library={library}
-        onLibrary={setLibrary}
-        onPick={(frameId, videoId) => {
-          const picks = { ...state.frameVideos[layout.id] };
-          if (videoId) picks[frameId] = videoId;
-          else delete picks[frameId];
-          edit({ ...state, frameVideos: { ...state.frameVideos, [layout.id]: picks } });
-        }}
-      />
-
-      <section className="c-section">
-        <h2>Words</h2>
-        {layout.textSlots.map((s) => (
-          <label key={s.id} className="c-field">
-            <span>{s.label}</span>
-            {s.multiline ? (
-              <textarea
-                value={text[s.id]}
-                maxLength={s.maxLength}
-                rows={3}
-                onChange={(e) =>
-                  edit({ ...state, text: { ...state.text, [layout.id]: { ...state.text[layout.id], [s.id]: e.target.value } } })
-                }
-              />
-            ) : (
-              <input
-                value={text[s.id]}
-                maxLength={s.maxLength}
-                onChange={(e) =>
-                  edit({ ...state, text: { ...state.text, [layout.id]: { ...state.text[layout.id], [s.id]: e.target.value } } })
-                }
-              />
-            )}
-          </label>
-        ))}
-      </section>
-
-      <section className="c-section">
-        <h2>Sleep</h2>
-        <label className="c-check">
-          <input
-            type="checkbox"
-            checked={state.sleep.enabled}
-            onChange={(e) => edit({ ...state, sleep: { ...state.sleep, enabled: e.target.checked } })}
-          />
-          <span>Turn the screen off at night</span>
-        </label>
-        {state.sleep.enabled ? (
-          <div className="c-times">
-            <label className="c-field">
-              <span>Screen off at</span>
-              <input
-                type="time"
-                value={state.sleep.off}
-                onChange={(e) => edit({ ...state, sleep: { ...state.sleep, off: e.target.value } })}
-              />
-            </label>
-            <label className="c-field">
-              <span>Screen on at</span>
-              <input
-                type="time"
-                value={state.sleep.on}
-                onChange={(e) => edit({ ...state, sleep: { ...state.sleep, on: e.target.value } })}
-              />
-            </label>
-          </div>
-        ) : null}
-        <p className="c-note">Uses the tablet&rsquo;s own clock. Saved with &ldquo;Show on tablet&rdquo; below.</p>
-      </section>
-
-      <button
-        className="c-send"
-        onClick={() => putState(state).then(() => setSent(true))}
-      >
-        {sent ? 'Showing on the tablet ✓' : 'Show on tablet'}
-      </button>
+      {pageId ? <PageEditor key={pageId} ctx={ctx} pageId={pageId} /> : route === '/settings' ? <SettingsView ctx={ctx} /> : <PagesView ctx={ctx} />}
     </main>
   );
 }

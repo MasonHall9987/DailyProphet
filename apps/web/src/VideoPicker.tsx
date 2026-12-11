@@ -1,21 +1,42 @@
-import type { LayoutDef, PaperState } from '@dp/paper';
+import { LAYOUTS, type LayoutDef } from '@dp/paper';
 import { useEffect, useRef, useState } from 'react';
-import { deleteVideo, getLibrary, uploadVideo, type LibraryVideo } from './api';
+import { deleteVideo, getLibrary, patchVideo, uploadVideo, videoFits, type LibraryVideo } from './api';
 
 interface Props {
   layout: LayoutDef;
-  state: PaperState;
+  /** frameId -> videoId for the page being edited. */
+  picks: Record<string, string>;
   library: LibraryVideo[];
   onLibrary: (library: LibraryVideo[]) => void;
   onPick: (frameId: string, videoId: string | undefined) => void;
+  /** Called after an upload has been deleted from the tablet. */
+  onDeleted: (videoId: string) => void;
 }
 
-/** Frame-by-frame video choice, plus adding and deleting Mom's own videos. */
-export function VideoPicker({ layout, state, library, onLibrary, onPick }: Props) {
+const layoutName = (id: string) => LAYOUTS.find((l) => l.id === id)?.name;
+
+/** "Front Page, Wanted Poster", or "Every template" for an untagged video. */
+function tagSummary(video: LibraryVideo): string {
+  const names = video.templates.map(layoutName).filter((n): n is string => !!n);
+  return names.length > 0 ? names.join(', ') : 'Every template';
+}
+
+/**
+ * Frame-by-frame video choice for one page: this template's videos (and untagged ones) with a
+ * "Show all videos" switch, plus adding, tagging and deleting Mom's own videos.
+ */
+export function VideoPicker({ layout, picks, library, onLibrary, onPick, onDeleted }: Props) {
   const [progress, setProgress] = useState<{ name: string; fraction: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [tagging, setTagging] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = library.some((v) => v.status === 'processing');
+  const picked = new Set(Object.values(picks));
+  // Videos picked for this page stay visible even if their tags would hide them.
+  const visible = library.filter((v) => showAll || videoFits(v, layout.id) || picked.has(v.id));
+  const hiddenCount = library.length - visible.length;
+  const uploads = library.filter((v) => !v.preset);
 
   // While the tablet is preparing a video, keep checking until it's ready.
   useEffect(() => {
@@ -30,7 +51,8 @@ export function VideoPicker({ layout, state, library, onLibrary, onPick }: Props
     for (const file of Array.from(files)) {
       try {
         setProgress({ name: file.name, fraction: 0 });
-        await uploadVideo(file, (fraction) => setProgress({ name: file.name, fraction }));
+        // A video added while editing a template is tagged for it.
+        await uploadVideo(file, [layout.id], (fraction) => setProgress({ name: file.name, fraction }));
         onLibrary(await getLibrary());
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Upload failed');
@@ -45,27 +67,43 @@ export function VideoPicker({ layout, state, library, onLibrary, onPick }: Props
     if (!window.confirm(`Delete "${video.name}" from the tablet?`)) return;
     try {
       await deleteVideo(video.id);
-      for (const [layoutId, picks] of Object.entries(state.frameVideos)) {
-        for (const [frame, id] of Object.entries(picks)) if (id === video.id && layoutId === layout.id) onPick(frame, undefined);
-      }
+      onDeleted(video.id);
       onLibrary(await getLibrary());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not delete that video');
     }
   };
 
+  const retag = async (video: LibraryVideo, template: string, on: boolean) => {
+    const templates = on ? [...video.templates, template] : video.templates.filter((t) => t !== template);
+    // Optimistic, so the checkbox answers at once; the refetch below makes it the truth.
+    onLibrary(library.map((v) => (v.id === video.id ? { ...v, templates } : v)));
+    try {
+      await patchVideo(video.id, { templates });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not change that video');
+    }
+    onLibrary(await getLibrary());
+  };
+
   return (
     <section className="c-section">
       <h2>Videos</h2>
+      <label className="c-check">
+        <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+        <span>Show all videos{!showAll && hiddenCount > 0 ? ` (${hiddenCount} more for other templates)` : ''}</span>
+      </label>
+
       {layout.frames.map((f) => (
         <div key={f.id} className="c-frame">
           <strong>{f.label}</strong>
           {f.hint ? <small>{f.hint}</small> : null}
           <div className="c-strip">
-            {library.map((v) => (
+            {visible.length === 0 ? <p className="c-note">No videos for {layout.name} yet. Add your own below.</p> : null}
+            {visible.map((v) => (
               <div key={v.id} className="c-clip">
                 <button
-                  className={state.frameVideos[layout.id]?.[f.id] === v.id ? 'is-on' : ''}
+                  className={picks[f.id] === v.id ? 'is-on' : ''}
                   disabled={v.status !== 'ready'}
                   onClick={() => onPick(f.id, v.id)}
                 >
@@ -97,10 +135,42 @@ export function VideoPicker({ layout, state, library, onLibrary, onPick }: Props
 
       <label className="c-add">
         <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => void add(e.target.files)} />
-        {progress ? `Sending ${progress.name}… ${Math.round(progress.fraction * 100)}%` : '＋ Add your own video'}
+        {progress ? `Sending ${progress.name}… ${Math.round(progress.fraction * 100)}%` : `＋ Add your own video for ${layout.name}`}
       </label>
       {progress ? <progress className="c-progress" value={progress.fraction} max={1} /> : null}
       {error ? <p className="c-error">{error}</p> : null}
+
+      {uploads.length > 0 ? (
+        <div className="c-mine">
+          <h3>Your videos</h3>
+          <ul>
+            {uploads.map((v) => (
+              <li key={v.id}>
+                <div className="c-mine-row">
+                  <span className="c-mine-name">
+                    <strong>{v.name}</strong>
+                    <small>{tagSummary(v)}</small>
+                  </span>
+                  <button className="c-btn" onClick={() => setTagging(tagging === v.id ? null : v.id)}>
+                    Templates…
+                  </button>
+                </div>
+                {tagging === v.id ? (
+                  <div className="c-tags">
+                    {LAYOUTS.map((l) => (
+                      <label key={l.id} className="c-check">
+                        <input type="checkbox" checked={v.templates.includes(l.id)} onChange={(e) => void retag(v, l.id, e.target.checked)} />
+                        <span>{l.name}</span>
+                      </label>
+                    ))}
+                    <p className="c-note">Tick none and this video shows in every template.</p>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

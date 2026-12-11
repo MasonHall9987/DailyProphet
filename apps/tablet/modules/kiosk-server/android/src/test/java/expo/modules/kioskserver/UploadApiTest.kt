@@ -64,6 +64,21 @@ class UploadApiTest {
   private fun upload(name: String = "Holiday clip.mp4", bytes: ByteArray = video) =
     call("/api/videos", "POST", bytes, mapOf("X-Filename" to URLEncoder.encode(name, "UTF-8"), "Content-Type" to "video/mp4"))
 
+  /** HttpURLConnection can't send PATCH, so this speaks HTTP by hand. Returns status and body. */
+  private fun patch(path: String, body: String): Pair<Int, String> {
+    val bytes = body.toByteArray(Charsets.UTF_8)
+    Socket("127.0.0.1", server.listeningPort).use { s ->
+      s.soTimeout = 8000
+      s.getOutputStream().apply {
+        write("PATCH $path HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+        write(bytes)
+        flush()
+      }
+      val raw = s.getInputStream().readBytes().toString(Charsets.UTF_8)
+      return raw.lineSequence().first().split(' ')[1].toInt() to raw.substringAfter("\r\n\r\n")
+    }
+  }
+
   private fun library() = JSONArray(call("/api/library").text).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
 
   private fun awaitReady(id: String): JSONObject {
@@ -86,6 +101,57 @@ class UploadApiTest {
     assertFalse(item.getBoolean("preset"))
     assertEquals("/media/uploads/${item.getString("id")}/video.mp4", item.getString("url"))
     assertEquals("/media/uploads/${item.getString("id")}/thumb.jpg", item.getString("thumb"))
+  }
+
+  @Test fun uploadsAreTaggedFromTheTemplatesHeaderAndUntaggedByDefault() {
+    val plain = JSONObject(upload().text)
+    assertEquals(0, plain.getJSONArray("templates").length())
+    val tagged = JSONObject(
+      call("/api/videos", "POST", video, mapOf("X-Filename" to "a.mp4", "X-Templates" to "wanted-poster, front-page")).text,
+    )
+    assertEquals(listOf("wanted-poster", "front-page"), tagged.getJSONArray("templates").let { a -> (0 until a.length()).map { a.getString(it) } })
+    val item = awaitReady(tagged.getString("id"))
+    assertEquals(2, item.getJSONArray("templates").length())
+  }
+
+  @Test fun aBadTemplatesHeaderIsRefused() {
+    val r = call("/api/videos", "POST", video, mapOf("X-Filename" to "a.mp4", "X-Templates" to "../etc"))
+    assertEquals(400, r.code)
+    assertEquals(listOf("preset.mp4"), library().map { it.getString("id") })
+  }
+
+  @Test fun patchRetagsAndRenamesAnUpload() {
+    val id = JSONObject(upload().text).getString("id")
+    awaitReady(id)
+    val (code, body) = patch("/api/videos/$id", """{"templates":["front-page"],"name":"Snowy owl"}""")
+    assertEquals(200, code)
+    assertEquals("Snowy owl", JSONObject(body).getString("name"))
+    val item = library().first { it.getString("id") == id }
+    assertEquals("Snowy owl", item.getString("name"))
+    assertEquals("front-page", item.getJSONArray("templates").getString(0))
+    // Changing only the name leaves the tags alone; an empty list means every template.
+    patch("/api/videos/$id", """{"name":"Owl"}""")
+    assertEquals(1, library().first { it.getString("id") == id }.getJSONArray("templates").length())
+    patch("/api/videos/$id", """{"templates":[]}""")
+    assertEquals(0, library().first { it.getString("id") == id }.getJSONArray("templates").length())
+  }
+
+  @Test fun patchRefusesBadInputPresetsAndMissingVideos() {
+    val id = JSONObject(upload().text).getString("id")
+    awaitReady(id)
+    assertEquals(400, patch("/api/videos/$id", """{"templates":["Bad Id"]}""").first)
+    assertEquals(400, patch("/api/videos/$id", """{"name":"  "}""").first)
+    assertEquals(400, patch("/api/videos/$id", "not json").first)
+    assertEquals(403, patch("/api/videos/preset.mp4", """{"templates":["front-page"]}""").first)
+    assertEquals(404, patch("/api/videos/u-0000000000", """{"name":"x"}""").first)
+    assertEquals(404, patch("/api/videos/..%2Fsecret.txt", """{"name":"x"}""").first)
+  }
+
+  @Test fun presetsInTemplateFoldersCannotBeDeleted() {
+    File(tmp.root, "presets/front-page").mkdirs()
+    File(tmp.root, "presets/front-page/tagged.mp4").writeBytes(ByteArray(10))
+    assertEquals(403, call("/api/videos/front-page%2Ftagged.mp4", "DELETE").code)
+    assertEquals(200, call("/media/presets/front-page/tagged.mp4").code)
   }
 
   @Test fun theLibraryListsPresetsBeforeUploads() {

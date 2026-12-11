@@ -43,11 +43,32 @@ export interface SleepSchedule {
   on: string;
 }
 
-export interface PaperState {
+/** One saved page: a template plus its video picks and its words. */
+export interface SavedPage {
+  id: string;
+  name: string;
   layoutId: string;
-  /** layoutId -> frameId -> videoId, so switching layouts keeps each one's picks. */
-  frameVideos: Record<string, Record<string, string>>;
-  /** layoutId -> slotId -> text. */
-  text: Record<string, Record<string, string>>;
+  /** frameId -> videoId. */
+  frames: Record<string, string>;
+  /** slotId -> text. */
+  text: Record<string, string>;
+}
+
+export type RotateOrder = 'in-order' | 'shuffle';
+
+export interface RotateSettings {
+  enabled: boolean;
+  /** Minutes between pages, 1 to 1440. */
+  minutes: number;
+  order: RotateOrder;
+  /** Which pages rotate, in this order (the order matters for "in order"). */
+  pageIds: string[];
+}
+
+export interface PaperState {
+  pages: SavedPage[];
+  /** The page on screen at `since` (epoch ms); in-order rotation counts from this anchor. */
+  showing: { pageId: string; since: number };
+  rotate: RotateSettings;
   sleep: SleepSchedule;
 }

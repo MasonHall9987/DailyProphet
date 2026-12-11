@@ -112,6 +112,47 @@ class UploadServiceTest {
     assertEquals(emptyList<String>(), root.list()!!.toList())
   }
 
+  @Test fun templatesAreKeptAndSurviveProcessing() {
+    val gate = CountDownLatch(1)
+    val s = service(FakeProcessor(gate = gate))
+    val info = s.receive("a.mp4", 5, ByteArrayInputStream(ByteArray(5)), listOf("front-page", "front-page", "wanted-poster"))
+    assertEquals(listOf("front-page", "wanted-poster"), info.templates)
+    // Re-tagging while it is still being prepared must not be undone when it finishes.
+    s.update(info.id, listOf("breaking-news"), "Renamed")
+    gate.countDown()
+    val ready = s.await(info.id, UploadStatus.READY)
+    assertEquals(listOf("breaking-news"), ready.templates)
+    assertEquals("Renamed", ready.name)
+  }
+
+  @Test fun updateChangesOnlyWhatIsGivenAndPersists() {
+    val root = tmp.newFolder()
+    val s = service(root = root)
+    val info = s.receive("Owl.mp4", 5, ByteArrayInputStream(ByteArray(5)), listOf("front-page"))
+    s.await(info.id, UploadStatus.READY)
+    assertEquals(listOf("front-page"), s.update(info.id, null, "  Snowy\u0007 owl ")!!.templates)
+    assertEquals("Snowy owl", s.get(info.id)!!.name)
+    assertEquals(emptyList<String>(), s.update(info.id, emptyList(), null)!!.templates)
+    assertEquals("Snowy owl", service(root = root).get(info.id)!!.name)
+  }
+
+  @Test fun updateRefusesBadTagsAndEmptyNamesAndMissingUploads() {
+    val s = service()
+    val info = s.send("a.mp4", ByteArray(5))
+    refused(400) { s.update(info.id, listOf("Bad Id"), null) }
+    refused(400) { s.update(info.id, null, "   ") }
+    refused(400) { s.receive("a", 5, ByteArrayInputStream(ByteArray(5)), listOf("x y")) }
+    assertNull(s.update("u-0000000000", emptyList(), null))
+    assertNull(s.update("../x", emptyList(), null))
+  }
+
+  @Test fun parseTemplatesHandlesTheHeader() {
+    assertEquals(emptyList<String>(), UploadService.parseTemplates(null))
+    assertEquals(emptyList<String>(), UploadService.parseTemplates(" , "))
+    assertEquals(listOf("a-b", "c"), UploadService.parseTemplates("a-b, c,a-b"))
+    refused(400) { UploadService.parseTemplates("front page") }
+  }
+
   @Test fun listIsNewestFirst() {
     val s = service()
     val first = s.send("one", ByteArray(5))

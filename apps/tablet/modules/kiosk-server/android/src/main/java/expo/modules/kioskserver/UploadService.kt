@@ -1,5 +1,6 @@
 package expo.modules.kioskserver
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -19,6 +20,8 @@ data class UploadInfo(
   val status: UploadStatus,
   val error: String?,
   val createdAt: Long,
+  /** Template ids this video is for; empty means every template. */
+  val templates: List<String> = emptyList(),
 ) {
   val hasMedia get() = status == UploadStatus.READY
 }
@@ -40,8 +43,11 @@ class UploadService(
     removeInterrupted()
   }
 
+  private val metaLock = Any()
+
   /** Reads the whole body to disk, queues processing and returns straight away. */
-  fun receive(rawName: String?, length: Long, body: InputStream): UploadInfo {
+  fun receive(rawName: String?, length: Long, body: InputStream, templates: List<String> = emptyList()): UploadInfo {
+    if (templates.size > MAX_TEMPLATES || templates.any { !TEMPLATE_ID.matches(it) }) throw UploadException(400, "Bad template list")
     if (length <= 0) throw UploadException(411, "Missing Content-Length")
     if (length > maxBytes) throw UploadException(413, "That video is too big (limit ${maxBytes shr 20} MB)")
     if (root.usableSpace < length * 2 + minFreeBytes) throw UploadException(507, "The tablet is out of space")
@@ -65,7 +71,7 @@ class UploadService(
       throw e
     }
 
-    val info = UploadInfo(id, displayName(rawName), UploadStatus.PROCESSING, null, System.currentTimeMillis())
+    val info = UploadInfo(id, displayName(rawName), UploadStatus.PROCESSING, null, System.currentTimeMillis(), templates.distinct())
     writeMeta(info)
     worker.execute { runProcessing(info) }
     return info
@@ -78,6 +84,19 @@ class UploadService(
       .orEmpty()
 
   fun get(id: String): UploadInfo? = if (ID.matches(id)) readMeta(File(root, id)) else null
+
+  /**
+   * Changes an upload's templates and/or name. Returns the new info, or null if there is no such
+   * upload. Safe to call while the video is still being prepared.
+   */
+  fun update(id: String, templates: List<String>?, rawName: String?): UploadInfo? {
+    if (!ID.matches(id)) return null
+    if (templates != null && (templates.size > MAX_TEMPLATES || templates.any { !TEMPLATE_ID.matches(it) })) {
+      throw UploadException(400, "Bad template list")
+    }
+    val name = rawName?.let { cleanName(it) ?: throw UploadException(400, "The name can't be empty") }
+    return change(id) { it.copy(templates = templates?.distinct() ?: it.templates, name = name ?: it.name) }
+  }
 
   /** Deletes an upload and its files; false if there is no such upload. */
   fun delete(id: String): Boolean {
@@ -99,7 +118,7 @@ class UploadService(
     val source = File(dir, SOURCE)
     try {
       processor.process(source, File(dir, VIDEO), File(dir, THUMB))
-      writeMeta(info.copy(status = UploadStatus.READY))
+      change(info.id) { it.copy(status = UploadStatus.READY) }
     } catch (e: VideoRejected) {
       fail(info, e.message ?: "That video couldn't be used")
     } catch (e: Exception) {
@@ -113,8 +132,16 @@ class UploadService(
     val dir = File(root, info.id)
     File(dir, VIDEO).delete()
     File(dir, THUMB).delete()
-    if (dir.isDirectory) writeMeta(info.copy(status = UploadStatus.FAILED, error = message))
+    change(info.id) { it.copy(status = UploadStatus.FAILED, error = message) }
   }
+
+  /** Read-modify-write of one upload's meta.json, so a rename can't be lost to a status change. */
+  private fun change(id: String, edit: (UploadInfo) -> UploadInfo): UploadInfo? =
+    synchronized(metaLock) {
+      val dir = File(root, id)
+      val current = if (dir.isDirectory) readMeta(dir) else null
+      current?.let { edit(it).also(::writeMeta) }
+    }
 
   /** Anything still "processing" at startup was cut off by a restart: drop it. */
   private fun removeInterrupted() {
@@ -131,6 +158,7 @@ class UploadService(
         .put("name", info.name)
         .put("status", info.status.wire)
         .put("createdAt", info.createdAt)
+        .put("templates", JSONArray(info.templates))
         .apply { info.error?.let { put("error", it) } }
     StateStore(File(root, "${info.id}/$META")).write(json.toString())
   }
@@ -140,7 +168,8 @@ class UploadService(
       val raw = StateStore(File(dir, META)).read() ?: return null
       val j = JSONObject(raw)
       val status = UploadStatus.entries.firstOrNull { it.wire == j.getString("status") } ?: return null
-      UploadInfo(dir.name, j.getString("name"), status, j.optString("error").ifEmpty { null }, j.optLong("createdAt"))
+      val tags = j.optJSONArray("templates")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { TEMPLATE_ID.matches(it) } }.orEmpty()
+      UploadInfo(dir.name, j.getString("name"), status, j.optString("error").ifEmpty { null }, j.optLong("createdAt"), tags)
     } catch (e: Exception) {
       if (e is IOException || e is org.json.JSONException) null else throw e
     }
@@ -148,9 +177,11 @@ class UploadService(
   /** "IMG_1234.MOV" -> "IMG_1234"; never empty, never huge, no control characters. */
   private fun displayName(raw: String?): String {
     val base = (raw ?: "").substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
-    val clean = base.filter { !it.isISOControl() }.trim().take(60)
-    return clean.ifEmpty { "Video" }
+    return cleanName(base) ?: "Video"
   }
+
+  /** A name Mom typed (or a file's base name): no control characters, trimmed, at most 60; null if empty. */
+  private fun cleanName(raw: String): String? = raw.filter { !it.isISOControl() }.trim().take(60).ifEmpty { null }
 
   companion object {
     const val MAX_UPLOAD_BYTES = 1L shl 30
@@ -160,5 +191,16 @@ class UploadService(
     const val THUMB = "thumb.jpg"
     const val META = "meta.json"
     val ID = Regex("^u-[0-9a-f]{10}$")
+
+    /** A template (layout) id; the server doesn't know the layout list, the web side ignores unknown ids. */
+    val TEMPLATE_ID = Regex("^[a-z0-9-]{1,40}$")
+    const val MAX_TEMPLATES = 20
+
+    /** Parses the `X-Templates` header ("front-page,wanted-poster"); absent or blank means every template. */
+    fun parseTemplates(header: String?): List<String> {
+      val tags = header.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+      if (tags.size > MAX_TEMPLATES || tags.any { !TEMPLATE_ID.matches(it) }) throw UploadException(400, "Bad template list")
+      return tags
+    }
   }
 }

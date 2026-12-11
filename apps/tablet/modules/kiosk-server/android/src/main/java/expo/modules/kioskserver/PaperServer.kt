@@ -17,10 +17,11 @@ import java.io.IOException
  *  GET  /api/state         saved state JSON (or `null` before the first save)
  *  PUT  /api/state         replace the state, push it to every display
  *  GET  /api/library       the videos Mom can pick from (presets, then her uploads)
- *  POST /api/videos        upload a video (raw body, X-Filename header); answers 202
+ *  POST /api/videos        upload a video (raw body, X-Filename and optional X-Templates headers); answers 202
+ *  PATCH /api/videos/ID    change an upload's templates and/or name ({"templates":[...],"name":"..."})
  *  DELETE /api/videos/ID   delete one of her uploads
  *  GET  /api/events        Server-Sent Events: current state, then every change
- *  GET  /media/presets/NAME        preset clips, with Range support
+ *  GET  /media/presets/NAME        preset clips, with Range support; NAME may be TEMPLATE/NAME
  *  GET  /media/uploads/ID/FILE     her processed videos and thumbnails
  */
 class PaperServer(
@@ -68,14 +69,17 @@ class PaperServer(
       else ->
         if (uri.startsWith("/api/videos/") && session.method == Method.DELETE) {
           deleteVideo(uri.removePrefix("/api/videos/"))
+        } else if (uri.startsWith("/api/videos/") && session.method == Method.PATCH) {
+          patchVideo(session, uri.removePrefix("/api/videos/"))
         } else {
           text(Status.NOT_FOUND, "Not found")
         }
     }
 
-  private fun putState(session: IHTTPSession): Response {
+  /** Reads a small request body as UTF-8; null (after calling [problem]) if its size is missing, too big or cut short. */
+  private fun readBody(session: IHTTPSession, max: Int, problem: (String) -> Unit): String? {
     val length = session.headers["content-length"]?.toIntOrNull()
-    if (length == null || length <= 0 || length > MAX_STATE_BYTES) return text(Status.BAD_REQUEST, "Bad body size")
+    if (length == null || length <= 0 || length > max) return problem("Bad body size").let { null }
     val buf = ByteArray(length)
     var read = 0
     while (read < length) {
@@ -83,8 +87,13 @@ class PaperServer(
       if (n < 0) break
       read += n
     }
-    if (read < length) return text(Status.BAD_REQUEST, "Short body")
-    val body = String(buf, Charsets.UTF_8)
+    if (read < length) return problem("Short body").let { null }
+    return String(buf, Charsets.UTF_8)
+  }
+
+  private fun putState(session: IHTTPSession): Response {
+    var problem: String? = null
+    val body = readBody(session, MAX_STATE_BYTES) { problem = it } ?: return text(Status.BAD_REQUEST, problem ?: "Bad body")
     try {
       JSONObject(body)
     } catch (e: JSONException) {
@@ -111,18 +120,25 @@ class PaperServer(
     return resp
   }
 
+  private fun videosIn(dir: File): List<File> =
+    dir.listFiles { f -> f.isFile && !f.name.startsWith(".") && mimeFor(f.name).startsWith("video/") }?.sortedBy { it.name }.orEmpty()
+
+  private fun presetItem(f: File, id: String, templates: List<String>) =
+    JSONObject()
+      .put("id", id)
+      .put("name", f.nameWithoutExtension)
+      .put("url", "/media/presets/$id")
+      .put("preset", true)
+      .put("status", "ready")
+      .put("templates", JSONArray(templates))
+
+  /** Presets directly in the folder are for every template; those in a template folder are tagged for it. */
   private fun library(): JSONArray {
     val out = JSONArray()
-    val clips = presetsDir.listFiles { f -> f.isFile && mimeFor(f.name).startsWith("video/") }?.sortedBy { it.name }.orEmpty()
-    for (f in clips) {
-      out.put(
-        JSONObject()
-          .put("id", f.name)
-          .put("name", f.nameWithoutExtension)
-          .put("url", "/media/presets/${f.name}")
-          .put("preset", true)
-          .put("status", "ready"),
-      )
+    for (f in videosIn(presetsDir)) out.put(presetItem(f, f.name, emptyList()))
+    val folders = presetsDir.listFiles { f -> f.isDirectory && UploadService.TEMPLATE_ID.matches(f.name) }?.sortedBy { it.name }.orEmpty()
+    for (folder in folders) {
+      for (f in videosIn(folder)) out.put(presetItem(f, "${folder.name}/${f.name}", listOf(folder.name)))
     }
     for (u in uploads.list()) {
       val item =
@@ -131,6 +147,7 @@ class PaperServer(
           .put("name", u.name)
           .put("preset", false)
           .put("status", u.status.wire)
+          .put("templates", JSONArray(u.templates))
       if (u.hasMedia) item.put("url", "/media/uploads/${u.id}/${UploadService.VIDEO}").put("thumb", "/media/uploads/${u.id}/${UploadService.THUMB}")
       u.error?.let { item.put("error", it) }
       out.put(item)
@@ -142,7 +159,8 @@ class PaperServer(
     val length = session.headers["content-length"]?.toLongOrNull() ?: -1
     val name = session.headers["x-filename"]?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
     return try {
-      val info = uploads.receive(name, length, session.inputStream)
+      val templates = UploadService.parseTemplates(session.headers["x-templates"])
+      val info = uploads.receive(name, length, session.inputStream, templates)
       newFixedLengthResponse(Status.ACCEPTED, "application/json", itemJson(info).toString())
     } catch (e: UploadException) {
       newFixedLengthResponse(statusFor(e.code), MIME_PLAINTEXT, e.message ?: "Upload refused").also {
@@ -151,14 +169,40 @@ class PaperServer(
     }
   }
 
+  /** True for any preset id: "clip.mp4" or "template/clip.mp4". */
+  private fun isPreset(id: String): Boolean = presetFile(id) != null
+
   private fun deleteVideo(id: String): Response =
     when {
-      File(id).name == id && File(presetsDir, id).isFile -> text(Status.FORBIDDEN, "Preset videos can't be deleted")
+      isPreset(id) -> text(Status.FORBIDDEN, "Preset videos can't be deleted")
       uploads.delete(id) -> newFixedLengthResponse(Status.NO_CONTENT, MIME_PLAINTEXT, "")
       else -> text(Status.NOT_FOUND, "Not found")
     }
 
-  private fun itemJson(u: UploadInfo) = JSONObject().put("id", u.id).put("name", u.name).put("status", u.status.wire)
+  private fun patchVideo(session: IHTTPSession, id: String): Response {
+    var problem: String? = null
+    // Read the body first even when we are about to refuse, so the client never sees a reset.
+    val body = readBody(session, MAX_PATCH_BYTES) { problem = it } ?: return text(Status.BAD_REQUEST, problem ?: "Bad body")
+    if (isPreset(id)) return text(Status.FORBIDDEN, "Preset videos can't be changed")
+    val templates: List<String>?
+    val name: String?
+    try {
+      val j = JSONObject(body)
+      templates = if (j.has("templates")) j.getJSONArray("templates").let { a -> (0 until a.length()).map { a.getString(it) } } else null
+      name = if (j.has("name")) j.getString("name") else null
+    } catch (e: JSONException) {
+      return text(Status.BAD_REQUEST, "Expected {\"templates\": [...], \"name\": \"...\"}")
+    }
+    return try {
+      val info = uploads.update(id, templates, name) ?: return text(Status.NOT_FOUND, "Not found")
+      newFixedLengthResponse(Status.OK, "application/json", itemJson(info).toString())
+    } catch (e: UploadException) {
+      newFixedLengthResponse(statusFor(e.code), MIME_PLAINTEXT, e.message ?: "Refused")
+    }
+  }
+
+  private fun itemJson(u: UploadInfo) =
+    JSONObject().put("id", u.id).put("name", u.name).put("status", u.status.wire).put("templates", JSONArray(u.templates))
 
   private fun statusFor(code: Int): Response.IStatus = CustomStatus(code, ERROR_TEXT[code] ?: "Error")
 
@@ -181,10 +225,16 @@ class PaperServer(
     return resp
   }
 
-  private fun presetMedia(session: IHTTPSession, name: String): Response {
+  /** The preset file for an id like "clip.mp4" or "template/clip.mp4", or null if there is none (or it escapes). */
+  private fun presetFile(name: String): File? {
+    if (name.split('/').any { it.startsWith(".") || it.isEmpty() }) return null
     val file = File(presetsDir, name)
     val inside = file.canonicalPath.startsWith(presetsDir.canonicalPath + File.separator)
-    if (!inside || !file.isFile || name.startsWith(".")) return text(Status.NOT_FOUND, "Not found")
+    return file.takeIf { inside && it.isFile }
+  }
+
+  private fun presetMedia(session: IHTTPSession, name: String): Response {
+    val file = presetFile(name) ?: return text(Status.NOT_FOUND, "Not found")
     return serveFile(file, session.headers["range"])
   }
 
@@ -226,7 +276,9 @@ class PaperServer(
   private fun text(status: Status, body: String): Response = newFixedLengthResponse(status, MIME_PLAINTEXT, body)
 
   companion object {
-    const val MAX_STATE_BYTES = 64 * 1024
+    /** Fifty saved pages of text can pass 64 KB. */
+    const val MAX_STATE_BYTES = 1024 * 1024
+    const val MAX_PATCH_BYTES = 4 * 1024
     private val ERROR_TEXT = mapOf(400 to "Bad Request", 411 to "Length Required", 413 to "Payload Too Large", 507 to "Insufficient Storage")
 
     fun mimeFor(name: String): String =
