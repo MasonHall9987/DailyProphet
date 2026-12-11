@@ -5,15 +5,9 @@ import { VideoFrame } from '../blocks/VideoFrame';
 import type { LayoutDef, PaperProps } from '../types';
 import './undesirablePoster.css';
 
-/** A plain original emblem: a shield with a bold "M" and a small star. Not the real Ministry logo. */
+/** The Ministry's M, a picture with a see-through background. */
 function Emblem() {
-  return (
-    <svg className="ud-emblem" viewBox="0 0 100 110" aria-hidden>
-      <path d="M8 8 H92 V58 C92 84 70 100 50 106 C30 100 8 84 8 58 Z" fill="#1b140c" />
-      <path d="M16 16 H84 V58 C84 78 67 91 50 97 C33 91 16 78 16 58 Z" fill="none" stroke="#d8c391" strokeWidth="2.5" />
-      <path d="M27 76 V34 H36 L50 56 L64 34 H73 V76 H64 V50 L50 71 L36 50 V76 Z" fill="#d8c391" />
-    </svg>
-  );
+  return <div className="ud-emblem" aria-hidden />;
 }
 
 /** A made-up squiggle signature. */
