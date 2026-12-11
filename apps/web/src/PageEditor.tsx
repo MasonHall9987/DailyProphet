@@ -2,6 +2,8 @@ import { LAYOUTS, duplicatePage, resolveText, type SavedPage } from '@dp/paper';
 import { useEffect, useRef, useState } from 'react';
 import { resolveVideos, withoutVideo } from './api';
 import { errorText, type Ctx } from './ctx';
+import { MagicPagePanel, RewriteButton } from './MagicPagePanel';
+import { forgetMagicPage } from './magicPending';
 import { VideoPicker } from './VideoPicker';
 
 const sameContent = (a: SavedPage, b: SavedPage) => JSON.stringify(a) === JSON.stringify(b);
@@ -84,6 +86,7 @@ export function PageEditor({ ctx, pageId }: { ctx: Ctx; pageId: string }) {
     if (!window.confirm(`Delete "${draft.name}"? This can't be undone.`)) return;
     void work(async () => {
       await ctx.update((s) => ({ ...s, pages: s.pages.filter((p) => p.id !== draft.id) }));
+      forgetMagicPage(draft.id);
       leave('/');
     });
   };
@@ -99,6 +102,16 @@ export function PageEditor({ ctx, pageId }: { ctx: Ctx; pageId: string }) {
         <input value={draft.name} maxLength={60} onChange={(e) => edit({ name: e.target.value })} />
       </label>
       <p className="c-card-kind">Template: {layout.name}</p>
+
+      <MagicPagePanel
+        pageId={draft.id}
+        layout={layout}
+        draft={draft}
+        saved={saved}
+        onLibrary={ctx.setLibrary}
+        onFill={(frameId, videoId) => setDraft((d) => (d && !d.frames[frameId] ? { ...d, frames: { ...d.frames, [frameId]: videoId } } : d))}
+        onWords={(words) => setDraft((d) => d && { ...d, text: { ...d.text, ...words } })}
+      />
 
       <div className="c-preview">
         <layout.Component text={text} videos={resolveVideos(draft, ctx.library)} />
@@ -126,7 +139,10 @@ export function PageEditor({ ctx, pageId }: { ctx: Ctx; pageId: string }) {
         <h2>Words</h2>
         {layout.textSlots.map((s) => (
           <label key={s.id} className="c-field">
-            <span>{s.label}</span>
+            <span className="m-fieldhead">
+              <span>{s.label}</span>
+              <RewriteButton pageId={draft.id} layout={layout} slot={s} text={text} onText={(v) => setText(s.id, v)} />
+            </span>
             {s.multiline ? (
               <textarea value={text[s.id]} maxLength={s.maxLength} rows={3} onChange={(e) => setText(s.id, e.target.value)} />
             ) : (

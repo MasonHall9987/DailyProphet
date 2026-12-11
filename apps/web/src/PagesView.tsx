@@ -1,6 +1,9 @@
 import { LAYOUTS, MAX_PAGES, newPage, type LayoutDef, type SavedPage } from '@dp/paper';
 import { useEffect, useState } from 'react';
+import { getMagicBudget, type MagicBudget } from './api';
 import { errorText, type Ctx } from './ctx';
+import { MagicPageWizard } from './MagicPageWizard';
+import { freshName } from './pageNames';
 import { currentSlot, describeRotation, rotationList } from './rotation';
 
 /** A small picture of a page. Videos are left out so a long list stays light. */
@@ -13,18 +16,17 @@ function Thumb({ page, layout }: { page: SavedPage; layout: LayoutDef }) {
   );
 }
 
-/** A name for a new page that isn't already taken: "Wanted Poster", "Wanted Poster 2", … */
-function freshName(base: string, pages: SavedPage[]): string {
-  const taken = new Set(pages.map((p) => p.name));
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
-}
-
 export function PagesView({ ctx }: { ctx: Ctx }) {
   const { state } = ctx;
   const [choosing, setChoosing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  // "Make a new page" only appears when the tablet has its keys; null until we know.
+  const [magic, setMagic] = useState<MagicBudget | null>(null);
+  const [making, setMaking] = useState(false);
+  useEffect(() => {
+    getMagicBudget().then((b) => setMagic(b.available ? b : null), () => setMagic(null));
+  }, []);
 
   // The "Showing now" badge follows the clock when pages rotate in order.
   useEffect(() => {
@@ -85,10 +87,18 @@ export function PagesView({ ctx }: { ctx: Ctx }) {
         <button className="c-btn" onClick={() => ctx.go('/settings')}>
           Rotation &amp; sleep
         </button>
-        <button className="c-btn is-primary" disabled={state.pages.length >= MAX_PAGES} onClick={() => setChoosing(!choosing)}>
-          ＋ New page
+        <button className={`c-btn${magic ? '' : ' is-primary'}`} disabled={state.pages.length >= MAX_PAGES} onClick={() => setChoosing(!choosing)}>
+          ＋ {magic ? 'Blank page' : 'New page'}
         </button>
       </div>
+      {magic ? (
+        <button className="c-btn is-primary c-make" disabled={state.pages.length >= MAX_PAGES} onClick={() => setMaking(true)}>
+          ✨ Make a new page
+        </button>
+      ) : null}
+      {magic && making ? (
+        <MagicPageWizard ctx={ctx} budget={magic} onBudget={(b) => setMagic(b.available ? b : null)} onClose={() => setMaking(false)} />
+      ) : null}
 
       {choosing ? (
         <section className="c-section c-choose">

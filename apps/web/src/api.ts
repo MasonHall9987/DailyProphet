@@ -94,6 +94,8 @@ export interface MagicBudget {
   leftCents: number;
   /** Price of a clip in cents, by length in seconds: { "5": 50, "10": 100 }. */
   prices: Record<string, number>;
+  /** What one go at writing a page's words costs, in cents (Claude is cheap, but it is counted). */
+  wordsCents: number;
 }
 
 export type MagicErrorCode =
@@ -154,14 +156,42 @@ export async function uploadMagicPhoto(photo: Blob, aspect: number): Promise<{ p
   return res.json();
 }
 
-/** Three short ideas for what could happen in the picture. */
-export async function getMagicIdeas(photoId: string): Promise<string[]> {
+/**
+ * Three short ideas from Claude, looking at the picture(s). kind 'motion' is what could happen in
+ * one picture; 'page' is what a whole newspaper page could be about.
+ */
+export async function getMagicIdeas(photoIds: string[], kind: 'motion' | 'page', layoutName?: string): Promise<string[]> {
   const res = await magicFetch('/api/magic/ideas', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ photoId }),
+    body: JSON.stringify({ photoIds, kind, ...(layoutName ? { layoutName } : {}) }),
   });
   return ((await res.json()) as { ideas: string[] }).ideas;
+}
+
+/** One text slot of a template, as Claude needs to know it. */
+export interface MagicSlot {
+  id: string;
+  label: string;
+  maxLength: number;
+  multiline: boolean;
+  /** The template's own words for this slot: shows the style, case and length to aim for. */
+  example: string;
+}
+
+/** Claude writes the words for (some of) a page's slots. `current` is the page's other words, for context. */
+export async function writeMagicWords(req: {
+  idea: string;
+  layoutName: string;
+  slots: MagicSlot[];
+  current?: Record<string, string>;
+}): Promise<{ text: Record<string, string>; budget: MagicBudget }> {
+  const res = await magicFetch('/api/magic/words', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  return res.json();
 }
 
 export interface MagicJob {
@@ -176,8 +206,17 @@ export interface MagicJob {
   createdAt: number;
 }
 
-/** Starts a loop. The tablet charges the estimate against the month's allowance straight away. */
-export async function startMagicVideo(req: { photoId: string; wish: string; seconds: number; templates: string[] }): Promise<{ jobId: string; budget: MagicBudget }> {
+/**
+ * Starts one loop per clip, all at once or not at all: the tablet checks the month's allowance for
+ * the whole lot first, then charges the estimate straight away. `wish` is the idea (for one picture
+ * or the whole page); Claude turns it into a loop-safe motion for each picture. jobIds are in clip order.
+ */
+export async function startMagicVideos(req: {
+  wish: string;
+  seconds: number;
+  templates: string[];
+  clips: Array<{ photoId: string; frameLabel?: string }>;
+}): Promise<{ jobIds: string[]; budget: MagicBudget }> {
   const res = await magicFetch('/api/magic/videos', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

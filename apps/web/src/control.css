@@ -88,3 +88,16 @@ body { margin: 0; background: #efe6d0; font-family: 'IM Fell English', Georgia, 
 .m-result video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .m-owls { font-size: 72px; text-align: center; animation: m-bob 1.6s ease-in-out infinite; }
 @keyframes m-bob { 50% { transform: translateY(-10px); } }
+
+.c-make { display: block; width: 100%; font-size: 22px; padding: 16px; margin-bottom: 12px; }
+.m-templates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.m-template { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 2px solid #1b140c; border-radius: 10px; background: #f7f0de; color: #1b140c; cursor: pointer; }
+.m-template .c-thumb { flex: none; width: 100%; }
+.m-template strong { font-size: 20px; }
+.m-pic { display: flex; flex-direction: column; gap: 8px; }
+
+.m-panel { border: 2px dashed #1b140c; border-radius: 10px; padding: 12px; margin: 0 0 12px; background: #f7f0de; display: flex; flex-direction: column; gap: 8px; }
+.m-panel .c-field { margin-bottom: 0; }
+.m-clips { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 17px; }
+.m-fieldhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.m-rewrite { font-size: 14px; padding: 4px 10px; }

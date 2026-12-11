@@ -15,6 +15,7 @@ import type { Plugin } from 'vite';
  *   /api/mock/magic?cap=300        the monthly cap in cents
  *   /api/mock/magic?offline=1      the tablet has no internet (starting a clip answers 'offline')
  * and in the wizard's idea box: a wish containing "fail" fails as refused, "timeout" as timed out.
+ * "Make a new page" also asks for words: they are canned, built from the idea you type.
  */
 export function mockApi(): Plugin {
   let state: unknown = null;
@@ -50,6 +51,7 @@ export function mockApi(): Plugin {
 
   // ---- fake "Make a moving photo" ----
   const MAGIC_PRICES: Record<string, number> = { '5': 50, '10': 100 };
+  const WORDS_CENTS = 1;
   const magic = { keys: true, capCents: 1500, spentCents: 0, offline: false };
   const magicPhotos = new Map<string, { bytes: Buffer; aspect: number }>();
   interface MagicJob {
@@ -72,7 +74,40 @@ export function mockApi(): Plugin {
     spentCents: magic.spentCents,
     leftCents: Math.max(0, magic.capCents - magic.spentCents),
     prices: MAGIC_PRICES,
+    wordsCents: WORDS_CENTS,
   });
+  const CANNED_PAGE_IDEAS = [
+    'Dad caught stealing cookies at Christmas',
+    'The family dog takes over the kitchen',
+    'Grandma wins the village baking contest again',
+  ];
+  const FILLER = ['EXCLUSIVE', 'SHOCK REVELATION', 'THE MINISTRY RESPONDS', 'WITNESSES ASTONISHED', 'MORE INSIDE', 'DEVELOPING STORY'];
+  const clip = (text: string, max: number) => {
+    if (text.length <= max) return text;
+    const cut = text.slice(0, max);
+    return (cut.includes(' ') ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[,;:\s]+$/, '');
+  };
+  /** Canned stand-in for Claude: plausible, in each slot's style and length, built from the idea. */
+  const fakeWords = (idea: string, slots: Array<{ id: string; label: string; maxLength: number; multiline: boolean; example: string }>) => {
+    const out: Record<string, string> = {};
+    let n = Math.floor(Math.random() * FILLER.length); // a rewrite should differ from the last go
+    for (const slot of slots) {
+      const caps = slot.example === slot.example.toUpperCase();
+      const as = (t: string) => (caps ? t.toUpperCase() : t);
+      let text: string;
+      if (slot.multiline) {
+        text = `${idea}. Neighbours describe the scene as "frankly magnificent".\nThe Ministry has declined to comment, citing an overwhelming surplus of cookies.\nMore on this story as it develops.`;
+      } else if (/headline|title/i.test(slot.id + slot.label) && !/side|lower|feature|ad/i.test(slot.id)) {
+        text = as(idea);
+      } else if (slot.maxLength <= 18) {
+        text = as(FILLER[n++ % FILLER.length]!);
+      } else {
+        text = as(`${FILLER[n++ % FILLER.length]}: ${idea}`);
+      }
+      out[slot.id] = clip(text, slot.maxLength);
+    }
+    return out;
+  };
   const CANNED_IDEAS = [
     ['The owl ruffles its feathers and blinks slowly', 'Candle flames flicker and a little dust drifts by', 'Their hair stirs in a soft breeze, then settles'],
     ['She smiles and gives a tiny nod, then rests', 'Leaves sway gently in the background', 'A curl of steam rises from the cup and fades'],
@@ -129,55 +164,82 @@ export function mockApi(): Plugin {
         }
         if (url === '/magic/ideas' && req.method === 'POST') {
           void body(req).then((raw) => {
-            const { photoId } = JSON.parse(raw.toString() || '{}') as { photoId?: string };
-            if (!photoId || !magicPhotos.has(photoId)) return json(404, { error: 'bad-photo' });
+            const { photoIds, kind } = JSON.parse(raw.toString() || '{}') as { photoIds?: string[]; kind?: string };
+            if (!photoIds?.length || !photoIds.every((id) => magicPhotos.has(id))) return json(404, { error: 'bad-photo' });
             if (magic.offline) return json(503, { error: 'offline' });
-            const pick = CANNED_IDEAS[[...photoId].reduce((a, c) => a + c.charCodeAt(0), 0) % CANNED_IDEAS.length]!;
+            const photoId = photoIds[0]!;
+            const pick =
+              kind === 'page' ? CANNED_PAGE_IDEAS : CANNED_IDEAS[[...photoId].reduce((a, c) => a + c.charCodeAt(0), 0) % CANNED_IDEAS.length]!;
             setTimeout(() => json(200, { ideas: pick }), 1200); // Claude takes a moment to look
+          });
+          return;
+        }
+        if (url === '/magic/words' && req.method === 'POST') {
+          void body(req).then((raw) => {
+            let j: { idea?: string; slots?: Array<{ id: string; label: string; maxLength: number; multiline: boolean; example: string }> };
+            try {
+              j = JSON.parse(raw.toString());
+            } catch {
+              return json(400, { error: 'failed' });
+            }
+            if (!j.idea?.trim() || !Array.isArray(j.slots) || j.slots.length === 0) return json(400, { error: 'failed' });
+            if (magic.offline) return json(503, { error: 'offline' });
+            if (j.idea.toLowerCase().includes('refuse')) return json(422, { error: 'refused' });
+            if (magic.spentCents + WORDS_CENTS > magic.capCents) return json(402, { error: 'over-budget' });
+            magic.spentCents += WORDS_CENTS;
+            const text = fakeWords(j.idea.trim(), j.slots);
+            setTimeout(() => json(200, { text, budget: magicBudget() }), 1500); // Claude takes a moment to write
           });
           return;
         }
         if (url === '/magic/videos' && req.method === 'POST') {
           void body(req).then((raw) => {
-            let j: { photoId?: string; wish?: string; seconds?: number; templates?: string[] };
+            let j: { wish?: string; seconds?: number; templates?: string[]; clips?: Array<{ photoId?: string }> };
             try {
               j = JSON.parse(raw.toString());
             } catch {
               return json(400, { error: 'failed' });
             }
             const price = MAGIC_PRICES[String(j.seconds)];
-            const photo = j.photoId ? magicPhotos.get(j.photoId) : undefined;
-            if (!price || !photo || !j.wish?.trim()) return json(400, { error: 'failed' });
+            const clips = j.clips ?? [];
+            const photos = clips.map((c) => (c.photoId ? magicPhotos.get(c.photoId) : undefined));
+            if (!price || clips.length === 0 || clips.length > 4 || photos.some((p) => !p) || !j.wish?.trim()) return json(400, { error: 'failed' });
             if (magic.offline) return json(503, { error: 'offline' });
-            if (magic.spentCents + price > magic.capCents) return json(402, { error: 'over-budget' });
-            magic.spentCents += price;
-            const job: MagicJob = {
-              id: `m-${Math.random().toString(16).slice(2, 10).padEnd(8, '0')}`,
-              photoId: j.photoId!,
-              wish: j.wish.trim().slice(0, 300),
-              seconds: j.seconds!,
-              templates: (j.templates ?? []).filter((t) => TEMPLATE_ID.test(t)),
-              status: 'making',
-              costCents: price,
-              createdAt: Date.now(),
-            };
-            magicJobs.unshift(job);
-            setTimeout(() => {
-              const wish = job.wish.toLowerCase();
-              if (wish.includes('fail')) return failMagicJob(job, 'refused');
-              if (wish.includes('timeout')) return failMagicJob(job, 'timeout');
-              // "Adopt" a sample clip into the library, as the tablet does with the finished loop.
-              const sample = photo.aspect < 1 ? 'sample-portrait.mp4' : 'sample-landscape.mp4';
-              const id = `u-${Math.random().toString(16).slice(2, 12).padEnd(10, '0')}`;
-              const file = resolve(uploadDir, `${id}.mp4`);
-              copyFileSync(resolve(mediaDir, sample), file);
-              const up: Upload = { id, name: job.wish.slice(0, 40), status: 'processing', file, templates: job.templates };
-              uploads.unshift(up);
-              setTimeout(() => (up.status = 'ready'), 1500);
-              job.videoId = id;
-              job.status = 'done';
-            }, 5000);
-            json(202, { jobId: job.id, budget: magicBudget() });
+            // All or nothing: the whole page has to fit in what is left this month.
+            if (magic.spentCents + price * clips.length > magic.capCents) return json(402, { error: 'over-budget' });
+            const templates = (j.templates ?? []).filter((t) => TEMPLATE_ID.test(t));
+            const jobIds = clips.map((c, i) => {
+              magic.spentCents += price;
+              const photo = photos[i]!;
+              const job: MagicJob = {
+                id: `m-${Math.random().toString(16).slice(2, 10).padEnd(8, '0')}`,
+                photoId: c.photoId!,
+                wish: j.wish!.trim().slice(0, 300),
+                seconds: j.seconds!,
+                templates,
+                status: 'making',
+                costCents: price,
+                createdAt: Date.now(),
+              };
+              magicJobs.unshift(job);
+              setTimeout(() => {
+                const wish = job.wish.toLowerCase();
+                if (wish.includes('fail')) return failMagicJob(job, 'refused');
+                if (wish.includes('timeout')) return failMagicJob(job, 'timeout');
+                // "Adopt" a sample clip into the library, as the tablet does with the finished loop.
+                const sample = photo.aspect < 1 ? 'sample-portrait.mp4' : 'sample-landscape.mp4';
+                const id = `u-${Math.random().toString(16).slice(2, 12).padEnd(10, '0')}`;
+                const file = resolve(uploadDir, `${id}.mp4`);
+                copyFileSync(resolve(mediaDir, sample), file);
+                const up: Upload = { id, name: job.wish.slice(0, 40), status: 'processing', file, templates: job.templates };
+                uploads.unshift(up);
+                setTimeout(() => (up.status = 'ready'), 1500);
+                job.videoId = id;
+                job.status = 'done';
+              }, 5000 + i * 2500);
+              return job.id;
+            });
+            json(202, { jobIds, budget: magicBudget() });
           });
           return;
         }

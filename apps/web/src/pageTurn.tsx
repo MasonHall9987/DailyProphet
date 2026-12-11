@@ -87,6 +87,7 @@ export const PageSlot = forwardRef<TurnHandle, { w: number; h: number; z: number
           ),
         ];
         anims.current = list;
+        { const t0 = performance.now(); let box = document.getElementById('dpdbg'); if (!box) { box = document.createElement('pre'); box.id = 'dpdbg'; box.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;color:#f00;font:14px monospace;background:rgba(255,255,255,.8);margin:0'; document.body.appendChild(box); } box.textContent = ''; let n = 0; const f = () => { const ct = Number(list[0]!.currentTime ?? -1); n++; if (n <= 24) box!.textContent += 'f' + n + ' wall=' + Math.round(performance.now() - t0) + ' ct=' + Math.round(ct) + '\n'; if (n < 200 && ct < TURN_MS) requestAnimationFrame(f); else box!.textContent += 'END n=' + n + ' wall=' + Math.round(performance.now() - t0) + '\n'; }; requestAnimationFrame(f); }
         return Promise.all(list.map((x) => x.finished)).then(() => undefined);
       },
     }));
@@ -132,7 +133,15 @@ export const PageSlot = forwardRef<TurnHandle, { w: number; h: number; z: number
                 willChange: 'transform',
                 transform: `scale(-1, 1) translate(${-restX}px, ${-h / 2}px)`,
                 backgroundColor: '#cfba88',
-                backgroundImage: 'radial-gradient(ellipse at 50% 45%, rgba(250,238,200,0.5), rgba(250,238,200,0) 72%)',
+                // Parchment, with the other side's print faintly showing through: lines of "text" in columns.
+                backgroundImage: [
+                  'repeating-linear-gradient(90deg, rgba(0,0,0,0) 0 11%, rgba(207,186,136,1) 11% 12.5%)',
+                  'repeating-linear-gradient(0deg, rgba(70,40,10,0.11) 0 2px, rgba(70,40,10,0) 2px 9px)',
+                  'radial-gradient(ellipse at 50% 45%, rgba(250,238,200,0.5), rgba(250,238,200,0) 72%)',
+                ].join(', '),
+                backgroundSize: `${w * 0.9}px 100%, 100% 100%, 100% 100%`,
+                backgroundPosition: `${w * 0.05}px 0, 0 ${h * 0.12}px, 0 0`,
+                backgroundRepeat: 'no-repeat, no-repeat, no-repeat',
                 // Burnt edge like the front, and the shadow the flap throws on the page it lies over.
                 boxShadow: 'inset 0 0 110px rgba(80,42,8,0.5), 0 0 60px 8px rgba(24,12,0,0.55)',
               }}
