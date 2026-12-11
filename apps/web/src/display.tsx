@@ -4,10 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { getLibrary, getState, resolveVideos, type LibraryVideo } from './api';
 import { currentSlot, type ShuffleDeck } from './rotation';
 
-/** Length of the fade out (and back in) between pages. */
-const FADE_MS = 400;
-/** Paper colour the page fades through. */
-const PAPER = '#e6d8b8';
+/** Each half of a page turn: the old page swings away, then the new one swings in. */
+const TURN_HALF_MS = 450;
+/** The dark desk the page turns over. */
+const DESK = '#2b1d10';
+
+type Turn = 'idle' | 'out' | 'in';
 
 function Display() {
   const [state, setState] = useState<PaperState | null>(null);
@@ -16,7 +18,7 @@ function Display() {
   const [targetId, setTargetId] = useState<string | null>(null);
   /** The page that is mounted. Only this page's videos play; it follows the target through a fade. */
   const [shownId, setShownId] = useState<string | null>(null);
-  const [faded, setFaded] = useState(false);
+  const [turn, setTurn] = useState<Turn>('idle');
   const deck = useRef<ShuffleDeck | null>(null);
   const shownRef = useRef<string | null>(null);
 
@@ -54,11 +56,12 @@ function Display() {
     };
   }, [state]);
 
-  // Fade out, swap the page, fade in. The first page appears without a fade.
+  // Turn the page: the old one swings away, the new one is mounted and swings in. Only one
+  // page (and so one set of videos) is mounted at a time. The first page appears without a turn.
   useEffect(() => {
     if (targetId === null) return;
     if (targetId === shownRef.current) {
-      setFaded(false); // the target flipped back mid-fade
+      setTurn('idle'); // the target flipped back mid-turn
       return;
     }
     if (shownRef.current === null) {
@@ -66,13 +69,18 @@ function Display() {
       setShownId(targetId);
       return;
     }
-    setFaded(true);
-    const t = window.setTimeout(() => {
+    setTurn('out');
+    let done: number | undefined;
+    const swap = window.setTimeout(() => {
       shownRef.current = targetId;
       setShownId(targetId);
-      setFaded(false);
-    }, FADE_MS);
-    return () => window.clearTimeout(t);
+      setTurn('in');
+      done = window.setTimeout(() => setTurn('idle'), TURN_HALF_MS);
+    }, TURN_HALF_MS);
+    return () => {
+      window.clearTimeout(swap);
+      window.clearTimeout(done);
+    };
   }, [targetId]);
 
   // After the screen has been off (the sleep schedule) the browser may leave the looping
@@ -91,9 +99,31 @@ function Display() {
   const layout = page && LAYOUTS.find((l) => l.id === page.layoutId);
   if (!page || !layout) return null;
   return (
-    <div style={{ width: '100%', height: '100%', background: PAPER }}>
-      <div style={{ width: '100%', height: '100%', opacity: faded ? 0 : 1, transition: `opacity ${FADE_MS}ms ease-in-out` }}>
+    <div style={{ width: '100%', height: '100%', background: DESK, perspective: '2200px', overflow: 'hidden' }}>
+      <div
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          transformOrigin: 'left center',
+          backfaceVisibility: 'hidden',
+          willChange: turn === 'idle' ? undefined : 'transform',
+          animation:
+            turn === 'idle' ? undefined : `dp-turn-${turn} ${TURN_HALF_MS}ms ${turn === 'out' ? 'ease-in' : 'ease-out'} both`,
+        }}
+      >
         <layout.Component key={page.id} text={resolveText(layout, page)} videos={resolveVideos(page, library)} />
+        {turn === 'idle' ? null : (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background: 'linear-gradient(90deg, rgba(20,10,0,0.15), rgba(20,10,0,0.85))',
+              animation: `dp-shade-${turn} ${TURN_HALF_MS}ms ${turn === 'out' ? 'ease-in' : 'ease-out'} both`,
+            }}
+          />
+        )}
       </div>
     </div>
   );
