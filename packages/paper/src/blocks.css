@@ -16,13 +16,24 @@
 .dp-index { display: flex; justify-content: space-between; align-items: baseline; border-top: 6px solid #1b140c; border-bottom: 3px solid #1b140c; padding: 8px 6px 2px; font-size: 26px; line-height: 1.5; white-space: nowrap; }
 .dp-index b { font-size: 1.3em; margin-left: 4px; }
 
-/* ---------- Mastheads ---------- */
+/* ---------- Mastheads: 1120 x 270 box ---------- */
 .dp-mast { position: relative; text-align: center; }
-.dp-mast-name { white-space: nowrap; line-height: 1.45; letter-spacing: 0.01em; }
-.dp-mast-crest { position: absolute; left: 14px; top: 6px; width: 120px; height: 150px; }
-.dp-mast-the { position: absolute; left: 0; right: 0; top: -14px; font-size: 54px; line-height: 1; }
-.dp-mast-name { width: 940px; height: 190px; margin: 28px 0 0 170px; display: flex; align-items: center; justify-content: center; }
-.dp-mast-tag { font-size: 18px; letter-spacing: 0.06em; line-height: 1.5; margin: 0 0 0 170px; width: 940px; white-space: nowrap; overflow: hidden; }
+.dp-mast-crest { position: absolute; left: 0; top: 6px; width: 168px; height: 126px; }
+.dp-mast-small { position: absolute; font-size: 15px; line-height: 1; letter-spacing: 0.04em; white-space: nowrap; color: #2a1d10; }
+.dp-mast-bewitch { left: 10px; top: 140px; width: 150px; text-align: center; }
+.dp-mast-pax { left: 10px; top: 160px; width: 150px; text-align: center; transform: scaleY(-1); }
+.dp-mast-rule { position: absolute; height: 9px; border-top: 4px solid #1b140c; border-bottom: 1.5px solid #1b140c; }
+.dp-mast-rule-l { left: 173px; width: 414px; top: 50px; }
+.dp-mast-rule-r { left: 672px; width: 428px; top: 50px; }
+.dp-mast-rule-b { left: 173px; width: 927px; top: 244px; }
+.dp-mast-the { position: absolute; left: 585px; top: -6px; width: 90px; font-style: italic; font-size: 78px; line-height: 1; text-align: left; }
+.dp-mast-the svg { position: absolute; left: 4px; top: 36px; width: 56px; height: 64px; overflow: visible; fill: none; stroke: #1b140c; stroke-width: 3; stroke-linecap: round; }
+.dp-mast-no { position: absolute; left: 1000px; top: 4px; font-size: 24px; line-height: 1; white-space: nowrap; padding: 0; transform: rotate(-8deg); border-top: 2px solid #1b140c; padding-top: 4px; }
+.dp-mast-words { right: 20px; top: 58px; }
+.dp-mast-words-flip { right: 20px; top: 253px; transform: scaleY(-1); }
+.dp-mast-name { white-space: nowrap; word-spacing: 0.22em; line-height: 1.45; letter-spacing: 0.01em; position: absolute; left: 173px; top: 62px; width: 927px; height: 140px; display: flex; align-items: center; justify-content: center; margin: 0; }
+.dp-mast-p { color: #dca719; text-shadow: 3px 4px 0 rgba(27,20,12,0.5), 0 0 2px rgba(96,64,4,0.9); }
+.dp-mast-tag { position: absolute; left: 173px; top: 202px; width: 927px; height: 40px; letter-spacing: 0.11em; line-height: 1.45; white-space: nowrap; overflow: hidden; text-wrap: nowrap; }
 
 .dp-vfit { width: 100%; height: 100%; writing-mode: vertical-rl; }
 .dp-vertical.dp-black { font-family: 'UnifrakturMaguntia', serif; }

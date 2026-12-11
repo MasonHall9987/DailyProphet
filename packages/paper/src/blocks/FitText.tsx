@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
 /**
  * Text that shrinks until it fits its box, so any headline Mom types stays inside
@@ -7,12 +7,15 @@ import { useLayoutEffect, useRef, type CSSProperties } from 'react';
  */
 export function FitText({
   text,
+  node,
   max,
   min = 18,
   className = '',
   style,
 }: {
   text: string;
+  /** Shown instead of `text` when given (e.g. one letter in another colour); `text` still drives the fit. */
+  node?: ReactNode;
   max: number;
   min?: number;
   className?: string;
@@ -46,7 +49,7 @@ export function FitText({
 
   return (
     <div ref={ref} className={`dp-fit ${className}`} style={style}>
-      {text}
+      {node ?? text}
     </div>
   );
 }
