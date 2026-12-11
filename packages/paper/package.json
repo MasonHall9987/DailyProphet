@@ -9,6 +9,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@fontsource/anton": "^5.3.1",
     "@fontsource/im-fell-english": "^5.1.0",
     "@fontsource/im-fell-english-sc": "^5.1.0",
     "@fontsource/ultra": "^5.1.0",
