@@ -1,0 +1,57 @@
+/* ---------- Undesirable No. 1 ----------
+   Poster: huge condensed black headline, slab "No. 1", square portrait, name, rules, small caps
+   warning, then a footer row (emblem · REWARD with two hands · signature) and tiny print. */
+.ud { --ink: #1b140c; }
+.ud .dp-fit { line-height: 1; }
+
+/* The big condensed faces. 'Anton' is the heavy condensed headline font; Impact/condensed sans are fallbacks. */
+.ud-headline, .ud-name, .ud-reward-word, .ud-reward-line {
+  font-family: 'Anton', 'Impact', 'Haettenschweiler', 'Arial Narrow', sans-serif;
+  text-transform: uppercase; text-align: center; color: var(--ink);
+  white-space: nowrap; text-wrap: nowrap; display: grid; align-content: center;
+}
+
+.ud-rule { position: absolute; left: 90px; right: 90px; background: var(--ink); }
+.ud-rule-top { top: 64px; height: 16px; }
+
+.ud-headline { position: absolute; left: 90px; right: 90px; top: 100px; height: 310px; letter-spacing: 0.01em; }
+.ud-number {
+  position: absolute; left: 90px; right: 90px; top: 420px; height: 130px;
+  text-align: center; white-space: nowrap; text-wrap: nowrap; display: grid; align-content: center;
+}
+
+.ud-photo { position: absolute; left: 200px; width: 800px; top: 570px; height: 740px; }
+
+.ud-name { position: absolute; left: 90px; right: 90px; top: 1335px; height: 210px; }
+
+.ud-rule-heavy { top: 1562px; height: 22px; }
+.ud-rule-thin { top: 1592px; height: 5px; }
+.ud-details {
+  position: absolute; left: 90px; right: 90px; top: 1606px; height: 104px; font-weight: bold;
+  text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.12; text-align: justify; text-align-last: left;
+  text-wrap: wrap;
+}
+.ud-rule-below { top: 1718px; }
+
+.ud-footer { position: absolute; left: 90px; right: 90px; top: 1740px; height: 112px; display: flex; align-items: center; gap: 22px; }
+.ud-org { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ud-emblem { width: 70px; height: 77px; display: block; }
+.ud-org-name { width: 150px; height: 22px; text-align: center; font-family: 'Anton', 'Impact', sans-serif; letter-spacing: 0.04em; white-space: nowrap; text-wrap: nowrap; }
+
+.ud-reward { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.ud-reward-top { display: flex; align-items: center; justify-content: center; gap: 22px; height: 62px; width: 100%; }
+.ud-reward-word { height: 62px; width: 280px; flex-shrink: 0; }
+.ud-hand { width: 124px; height: 62px; flex-shrink: 0; }
+.ud-reward-line { width: 100%; height: 44px; }
+
+.ud-sign { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ud-sig { width: 110px; height: 36px; display: block; }
+.ud-signer {
+  width: 150px; height: 40px; text-align: center; font-family: 'Anton', 'Impact', sans-serif;
+  letter-spacing: 0.04em; line-height: 1.1; white-space: pre-line; text-wrap: wrap;
+}
+
+.ud-smallprint {
+  position: absolute; left: 90px; right: 90px; top: 1866px; height: 22px; text-align: center; white-space: nowrap; text-wrap: nowrap;
+  font-family: 'IM Fell English', Georgia, serif; font-weight: bold; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.85;
+}
