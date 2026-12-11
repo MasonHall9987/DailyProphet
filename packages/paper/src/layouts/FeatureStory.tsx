@@ -9,7 +9,7 @@ import './featureStory.css';
 function FeatureStoryPage({ text, videos }: PaperProps) {
   return (
     <Page className="dp-paper dp-feature">
-      <Masthead variant="wood" className="ft-mast" tagline="BRINGING YOU WIZARDING NEWS SINCE 1883" />
+      <Masthead className="ft-mast" tagline="BRINGING YOU WIZARDING NEWS SINCE 1883" />
       <div className="ft-info">
         <div className="dp-blackbox ft-promo dp-jenna">
           <FitText text={text.promo ?? ''} max={44} className="ft-promo-fit dp-jenna" />

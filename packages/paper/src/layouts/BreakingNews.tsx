@@ -8,8 +8,8 @@ import './breakingNews.css';
 
 function BreakingNewsPage({ text, videos }: PaperProps) {
   return (
-    <Page className="dp-paper dp-stark dp-bn">
-      <Masthead variant="stark" className="bn-mast" />
+    <Page className="dp-paper dp-bn">
+      <Masthead className="bn-mast" />
       <div className="bn-info">
         <div className="dp-blackbox bn-promo dp-jenna">
           <FitText text={text.promo ?? ''} max={34} className="bn-promo-fit dp-jenna" />
@@ -34,7 +34,7 @@ function BreakingNewsPage({ text, videos }: PaperProps) {
       <FitText text={text.headline ?? ''} max={210} className="bn-headline dp-display" />
 
       <Story text={text.story ?? ''} size={22} className="bn-story dp-capped" />
-      <VideoFrame src={videos.photo} className="bn-photo dp-bw" />
+      <VideoFrame src={videos.photo} className="bn-photo dp-sepia" />
       <VerticalText className="bn-side">
         <FitText text={text.side ?? ''} max={92} className="dp-vfit" />
       </VerticalText>

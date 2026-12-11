@@ -9,7 +9,7 @@ import './frontPage.css';
 function FrontPagePage({ text, videos }: PaperProps) {
   return (
     <Page className="dp-paper dp-front">
-      <Masthead variant="wood" className="fp-mast" />
+      <Masthead className="fp-mast" />
       <div className="fp-info">
         <div className="fp-info-box dp-jenna">
           <FitText text={text.promo ?? ''} max={34} className="fp-promo dp-jenna" />

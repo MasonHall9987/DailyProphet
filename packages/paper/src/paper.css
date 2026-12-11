@@ -20,7 +20,6 @@
   font-family: 'IM Fell English', serif; font-size: 40px; color: #d8c8a6;
 }
 .dp-sepia video { filter: sepia(0.85) contrast(1.05) brightness(0.95); }
-.dp-bw video { filter: grayscale(1) contrast(1.1); }
 
 
 /* ---------- Paper (shared) ----------
