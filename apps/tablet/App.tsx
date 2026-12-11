@@ -23,11 +23,23 @@ export default function App() {
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    void NavigationBar.setVisibilityAsync('hidden');
+    // Hide the system navigation bar. One call at startup is not enough: right after a boot the
+    // system shows the bar again once the lock engages, so hide it again a few times, whenever
+    // the app returns to the front, and whenever the bar reappears.
+    const hide = () => void NavigationBar.setVisibilityAsync('hidden').catch(() => undefined);
+    hide();
+    const timers = [500, 2000, 6000, 15000].map((ms) => setTimeout(hide, ms));
+    const visibility = NavigationBar.addVisibilityListener(({ visibility: v }) => {
+      if (v === 'visible') timers.push(setTimeout(hide, 1500));
+    });
+    const appState = AppState.addEventListener('change', (st) => st === 'active' && hide());
     // The display is not a screen anyone navigates; swallow Back so it can't leave the page.
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => {
       sub.remove();
+      appState.remove();
+      visibility.remove();
+      timers.forEach(clearTimeout);
       if (retry.current) clearTimeout(retry.current);
     };
   }, []);

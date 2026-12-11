@@ -31,7 +31,8 @@ by itself after a reboot.
 **Hidden settings:** tap the top-left corner of the screen 5 times quickly. The first time it asks you to
 choose a PIN (4 to 8 digits); after that it asks for it. Settings show a QR code and the address of the
 control page, let you change the PIN, and have **Exit kiosk**, which unlocks the tablet and removes the
-device-owner rights again, with no factory reset needed. Five wrong PINs pause guessing for 30 s, doubling
+device-owner rights again, with no factory reset needed. (The app stays the tablet's home app, so Home still
+shows it; swipe down from the top for the notifications and settings, or pick another launcher in Android's settings.) Five wrong PINs pause guessing for 30 s, doubling
 up to 10 minutes.
 
 If the app is broken and the PIN screen is unreachable, a device owner can't be removed over adb: a
