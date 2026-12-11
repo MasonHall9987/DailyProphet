@@ -1,6 +1,7 @@
 package expo.modules.kioskserver
 
 import android.content.Context
+import android.content.Intent
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import fi.iki.elonen.NanoHTTPD
@@ -38,7 +39,10 @@ class KioskServerModule : Module() {
       val buildId = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
       PresetInstaller.install(assets, presets, buildId)
       val service = UploadService(File(dataDir, "uploads"), AndroidVideoProcessor(context))
-      val s = PaperServer(port, assets, presets, StateStore(File(dataDir, "state.json")), service)
+      // Tell the kiosk module the state changed so it can reset the sleep alarms. It lives in another
+      // Gradle module, so this is a plain broadcast (same action string as SleepScheduler.ACTION_REARM).
+      val rearm = Intent("app.dailyprophet.action.REARM_SLEEP").setPackage(context.packageName)
+      val s = PaperServer(port, assets, presets, StateStore(File(dataDir, "state.json")), service, onStateSaved = { context.sendBroadcast(rearm) })
       uploads = service
       s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
       server = s

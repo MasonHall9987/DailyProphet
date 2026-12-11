@@ -13,6 +13,8 @@ interface KioskControlNative {
   enter(): Promise<KioskStatus>;
   /** Unpins and gives up device ownership so the tablet is an ordinary one again. */
   exit(): Promise<boolean>;
+  /** Re-reads the saved page state and sets the nightly screen off/on alarms from it. */
+  rearmSleep(): Promise<void>;
   hasPin(): boolean;
   /** Throws unless the PIN is 4 to 8 digits. */
   setPin(pin: string): Promise<void>;

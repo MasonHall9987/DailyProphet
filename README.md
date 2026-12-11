@@ -35,5 +35,11 @@ device-owner rights again, with no factory reset needed. (The app stays the tabl
 shows it; swipe down from the top for the notifications and settings, or pick another launcher in Android's settings.) Five wrong PINs pause guessing for 30 s, doubling
 up to 10 minutes.
 
+**Sleep schedule:** on the control page, "Sleep" turns the screen off at one time and on at another (it may
+cross midnight, e.g. 22:30 to 07:00). It uses the tablet's own clock and is saved with "Show on tablet". It
+needs the kiosk setup above (turning the screen off is a device-owner permission). The alarms are exact, wake
+the tablet from deep sleep, and are set again after a reboot, an app update or a clock change; if the tablet
+reboots inside the sleep window it goes back to sleep by itself.
+
 If the app is broken and the PIN screen is unreachable, a device owner can't be removed over adb: a
 factory reset from the tablet's recovery menu is the last resort.

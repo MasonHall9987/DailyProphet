@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
   <application>
     <!-- Lets this app be made the tablet's device owner (see README: adb shell dpm set-device-owner). -->
     <receiver
@@ -15,6 +17,17 @@
     <receiver android:name="expo.modules.kioskcontrol.BootReceiver" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
+    <!-- The sleep alarms, plus anything that means they must be set again. -->
+    <receiver android:name="expo.modules.kioskcontrol.SleepReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="app.dailyprophet.action.REARM_SLEEP" />
+        <action android:name="app.dailyprophet.action.SLEEP_OFF" />
+        <action android:name="app.dailyprophet.action.SLEEP_ON" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
       </intent-filter>
     </receiver>
   </application>

@@ -85,6 +85,39 @@ function Control() {
         ))}
       </section>
 
+      <section className="c-section">
+        <h2>Sleep</h2>
+        <label className="c-check">
+          <input
+            type="checkbox"
+            checked={state.sleep.enabled}
+            onChange={(e) => edit({ ...state, sleep: { ...state.sleep, enabled: e.target.checked } })}
+          />
+          <span>Turn the screen off at night</span>
+        </label>
+        {state.sleep.enabled ? (
+          <div className="c-times">
+            <label className="c-field">
+              <span>Screen off at</span>
+              <input
+                type="time"
+                value={state.sleep.off}
+                onChange={(e) => edit({ ...state, sleep: { ...state.sleep, off: e.target.value } })}
+              />
+            </label>
+            <label className="c-field">
+              <span>Screen on at</span>
+              <input
+                type="time"
+                value={state.sleep.on}
+                onChange={(e) => edit({ ...state, sleep: { ...state.sleep, on: e.target.value } })}
+              />
+            </label>
+          </div>
+        ) : null}
+        <p className="c-note">Uses the tablet&rsquo;s own clock. Saved with &ldquo;Show on tablet&rdquo; below.</p>
+      </section>
+
       <button
         className="c-send"
         onClick={() => putState(state).then(() => setSent(true))}

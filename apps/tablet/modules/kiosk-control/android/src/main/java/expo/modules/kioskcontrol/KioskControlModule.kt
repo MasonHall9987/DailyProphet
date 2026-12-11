@@ -50,6 +50,9 @@ class KioskControlModule : Module() {
       policy.release()
     }
 
+    /** Re-reads the saved page state and sets the sleep alarms from it. */
+    AsyncFunction("rearmSleep") { SleepScheduler.rearm(context) }
+
     Function("hasPin") { pins.hasPin() }
 
     AsyncFunction("setPin") { pin: String ->

@@ -30,6 +30,8 @@ class PaperServer(
   private val store: StateStore,
   private val uploads: UploadService,
   private val hub: EventHub = EventHub(),
+  /** Called after the state has been saved and pushed to the displays. */
+  private val onStateSaved: () -> Unit = {},
 ) : NanoHTTPD(port) {
 
   override fun serve(session: IHTTPSession): Response =
@@ -90,6 +92,7 @@ class PaperServer(
     }
     store.write(body)
     hub.broadcast(body)
+    onStateSaved()
     return newFixedLengthResponse(Status.NO_CONTENT, MIME_PLAINTEXT, "")
   }
 

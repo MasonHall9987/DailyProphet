@@ -49,6 +49,8 @@ export default function App() {
   useEffect(() => {
     const lock = () => void KioskControl.enter().catch(() => undefined);
     lock();
+    // Alarms don't survive an app update or a reboot of a never-opened app, so set them whenever the app starts.
+    void KioskControl.rearmSleep().catch(() => undefined);
     const sub = AppState.addEventListener('change', (s) => s === 'active' && lock());
     return () => sub.remove();
   }, []);
