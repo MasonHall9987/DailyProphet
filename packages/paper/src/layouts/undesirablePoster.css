@@ -14,13 +14,14 @@
 .ud-rule { position: absolute; left: 90px; right: 90px; background: var(--ink); }
 .ud-rule-top { top: 64px; height: 16px; }
 
-.ud-headline { position: absolute; left: 90px; right: 90px; top: 100px; height: 310px; letter-spacing: 0.01em; }
+.ud-headline { position: absolute; left: 90px; right: 90px; top: 92px; height: 300px; letter-spacing: 0.01em; }
 .ud-number {
-  position: absolute; left: 90px; right: 90px; top: 420px; height: 130px;
+  position: absolute; left: 230px; right: 230px; top: 322px; height: 190px;
   text-align: center; white-space: nowrap; text-wrap: nowrap; display: grid; align-content: center;
 }
 
-.ud-photo { position: absolute; left: 200px; width: 800px; top: 570px; height: 740px; }
+.ud-photo { position: absolute; left: 170px; width: 860px; top: 535px; height: 780px; }
+.ud-no-o { font-size: 0.5em; vertical-align: 0.62em; text-decoration: underline; text-decoration-thickness: 0.07em; text-underline-offset: 0.08em; margin: 0 0.04em 0 0.02em; line-height: 0; }
 
 .ud-name { position: absolute; left: 90px; right: 90px; top: 1335px; height: 210px; }
 

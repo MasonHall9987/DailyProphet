@@ -32,12 +32,23 @@ function Signature() {
   );
 }
 
+/** "No. 1" is drawn like the old notices: a raised, underlined little "o" between the N and the number. */
+function numberNode(value: string) {
+  const m = /^no\.?\s*(.*)$/i.exec(value.trim());
+  if (!m) return <span>{value}</span>;
+  return (
+    <span>
+      N<span className="ud-no-o">o</span> {m[1]}
+    </span>
+  );
+}
+
 function UndesirablePosterPage({ text, videos, stills }: PaperProps) {
   return (
     <Page className="dp-paper ud">
       <div className="ud-rule ud-rule-top" />
       <FitText text={text.headline ?? ''} max={330} min={30} className="ud-headline" />
-      <FitText text={text.number ?? ''} max={130} min={24} className="ud-number dp-display" />
+      <FitText text={text.number ?? ''} node={numberNode(text.number ?? '')} max={200} min={24} className="ud-number dp-display" />
       <VideoFrame src={videos.photo} still={stills?.photo} className="ud-photo dp-sepia" />
       <FitText text={text.name ?? ''} max={240} min={24} className="ud-name" />
 
@@ -74,7 +85,7 @@ export const undesirablePoster: LayoutDef = {
   id: 'undesirable-poster',
   name: 'Undesirable No. 1',
   blurb: 'A huge black headline over one big portrait video, with a reward at the bottom.',
-  frames: [{ id: 'photo', label: 'Photo', hint: 'Square-ish videos fit best', aspect: 800 / 740 }],
+  frames: [{ id: 'photo', label: 'Photo', hint: 'Square-ish videos fit best', aspect: 860 / 780 }],
   textSlots: [
     { id: 'headline', label: 'Big headline', maxLength: 16, default: 'UNDESIRABLE' },
     { id: 'number', label: 'Number line', maxLength: 10, default: 'No. 1' },
