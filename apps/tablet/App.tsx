@@ -2,9 +2,11 @@ import { useKeepAwake } from 'expo-keep-awake';
 import * as NavigationBar from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { KioskControl } from './modules/kiosk-control';
 import { KioskServer } from './modules/kiosk-server';
+import { AdminGate } from './src/admin/AdminGate';
 
 const PORT = 8080;
 /**
@@ -28,6 +30,15 @@ export default function App() {
       sub.remove();
       if (retry.current) clearTimeout(retry.current);
     };
+  }, []);
+
+  // Lock the tablet into the app (needs device-owner rights; elsewhere this does nothing).
+  // Repeated when the app returns to the front, in case the lock was dropped meanwhile.
+  useEffect(() => {
+    const lock = () => void KioskControl.enter().catch(() => undefined);
+    lock();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && lock());
+    return () => sub.remove();
   }, []);
 
   // Start the local server; if that fails (port busy right after a restart) keep trying.
@@ -80,6 +91,7 @@ export default function App() {
           onContentProcessDidTerminate={reload}
         />
       ) : null}
+      <AdminGate port={PORT} />
     </View>
   );
 }

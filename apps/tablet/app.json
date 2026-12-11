@@ -19,6 +19,7 @@
     },
     "plugins": [
       "expo-navigation-bar",
+      "./plugins/withKiosk",
       [
         "expo-build-properties",
         {

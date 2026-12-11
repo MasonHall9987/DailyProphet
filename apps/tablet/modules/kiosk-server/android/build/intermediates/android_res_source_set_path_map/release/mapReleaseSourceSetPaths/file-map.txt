@@ -1,9 +1,0 @@
-expo.modules.kioskserver.kiosk-server-pngs-0 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/build/generated/res/pngs/release
-expo.modules.kioskserver.kiosk-server-updated_navigation_xml-1 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/build/generated/updated_navigation_xml/release
-expo.modules.kioskserver.kiosk-server-mergeReleaseResources-2 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
-expo.modules.kioskserver.kiosk-server-mergeReleaseResources-3 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
-expo.modules.kioskserver.kiosk-server-release-4 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/build/intermediates/merged_res/release/mergeReleaseResources
-expo.modules.kioskserver.kiosk-server-release-5 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/build/intermediates/packaged_res/release/packageReleaseResources
-expo.modules.kioskserver.kiosk-server-main-6 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/src/main/res
-expo.modules.kioskserver.kiosk-server-release-7 /Users/masonhall/Code/DailyProphet/apps/tablet/modules/kiosk-server/android/src/release/res
-gradleHome-0 /Users/masonhall/.gradle
