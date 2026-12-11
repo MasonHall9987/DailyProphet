@@ -71,21 +71,7 @@ export function PointingHand({ className = '', style, flip = false }: { classNam
   return <div className={`dp-hand ${className}`} style={{ transform: flip ? 'scaleX(-1)' : undefined, ...style }} aria-hidden />;
 }
 
-/** The DP shield with outspread wings that sits beside the masthead. */
+/** The Daily Prophet logo: an owl on the DP shield, holding scrolls (a picture with a see-through background). */
 export function Crest({ className = '', style }: { className?: string; style?: CSSProperties }) {
-  const wing =
-    'M14 36 C2 18 -22 20 -38 40 C-26 38 -16 42 -10 50 C-24 48 -33 54 -37 66 C-24 62 -14 64 -8 70 C-20 73 -27 81 -29 92 C-16 84 -5 84 6 88 L14 70 Z';
-  return (
-    <svg className={`dp-crest ${className}`} style={style} viewBox="-42 0 204 150" aria-hidden>
-      <path d={wing} fill="currentColor" />
-      <path d={wing} fill="currentColor" transform="translate(120 0) scale(-1 1)" />
-      <path d="M60 8 L108 22 V70 C108 104 86 128 60 142 C34 128 12 104 12 70 V22 Z" fill="#f1e6c8" stroke="currentColor" strokeWidth="5" />
-      <path d="M60 8 V142" stroke="currentColor" strokeWidth="3" />
-      <path d="M12 56 H108" stroke="currentColor" strokeWidth="3" />
-      <rect x="12" y="22" width="48" height="34" fill="currentColor" opacity="0.9" />
-      <rect x="60" y="56" width="48" height="40" fill="currentColor" opacity="0.9" />
-      <text x="36" y="92" textAnchor="middle" fontSize="40" fontFamily="JenNA, serif" fill="currentColor">D</text>
-      <text x="84" y="50" textAnchor="middle" fontSize="40" fontFamily="JenNA, serif" fill="#f1e6c8">P</text>
-    </svg>
-  );
+  return <div className={`dp-crest ${className}`} style={style} aria-hidden />;
 }
