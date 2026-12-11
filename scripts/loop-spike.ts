@@ -24,14 +24,15 @@
  *
  * Options:
  *   --yes                  actually submit (otherwise dry run)
- *   --seconds 5,10         clip lengths to try (default 5,10)
- *   --endpoints a,b,c      subset of: wan22, wan27, wan3, veo31 (default wan22,wan27,wan3; veo31 is
+ *   --seconds 5            clip lengths to try (default 5; add 10 to test it, it costs double)
+ *   --endpoints a,b,c      subset of: wan22, wan27, wan3, veo31 (default wan22,wan3: the cheap ones; veo31 is
  *                          a yardstick: it only does 4/6/8 s, so 5 -> 6 s and 10 -> 8 s)
- *   --resolution 720p      default 720p
+ *   --resolutions 480p,720p  which sizes to try (default 480p,720p; each endpoint skips the ones it lacks).
+ *                          Mom's frames are small on the page, so the cheapest size that looks fine wins
  *   --prompt "..."         use one motion prompt for every picture (default: two built-in ones, alternating)
  *   --expand               let the endpoint rewrite the prompt itself (default off: we write loop-safe prompts)
  *   --fixseam              also produce and measure a crossfaded version of each clip
- *   --max-spend 8          refuse to run if the estimate is above this many dollars (default 8)
+ *   --max-spend 3          refuse to run if the estimate is above this many dollars (default 3)
  *   --out DIR              output folder (default scripts/spike-out/<timestamp>)
  *   --analyze a.mp4 b.mp4  spend nothing: just measure existing clips (seam / colour / motion)
  */
@@ -46,8 +47,8 @@ interface Endpoint {
   key: string;
   id: string;
   label: string;
-  /** Fallback $ per second of output video if the live pricing API can't be read. */
-  rate: number;
+  /** $ per second of output video, by resolution (from fal's model pages; the dashboard is the truth). */
+  rates: Record<string, number>;
   /** Seconds this endpoint can actually do for a requested length. */
   seconds(requested: number): number;
   input(o: { image: string; prompt: string; negative: string; seconds: number; resolution: string; expand: boolean }): Record<string, unknown>;
@@ -61,14 +62,14 @@ const ENDPOINTS: Endpoint[] = [
     key: 'wan22',
     id: 'fal-ai/wan/v2.2-a14b/image-to-video', // image_url + end_image_url; priced per video second at 16 fps
     label: 'Wan 2.2 A14B',
-    rate: 0.08,
+    rates: { '480p': 0.04, '580p': 0.06, '720p': 0.08 },
     seconds: (s) => s,
     input: (o) => ({
       image_url: o.image,
       end_image_url: o.image,
       prompt: o.prompt,
       negative_prompt: o.negative,
-      resolution: o.resolution === '1080p' ? '720p' : o.resolution, // 480p | 580p | 720p only
+      resolution: o.resolution,
       aspect_ratio: 'auto',
       num_frames: Math.min(161, o.seconds * 16 + 1),
       frames_per_second: 16,
@@ -82,7 +83,7 @@ const ENDPOINTS: Endpoint[] = [
     key: 'wan27',
     id: 'fal-ai/wan/v2.7/image-to-video', // image_url (first frame) + end_image_url
     label: 'Wan 2.7',
-    rate: 0.1,
+    rates: { '720p': 0.1, '1080p': 0.1 },
     seconds: (s) => s,
     input: (o) => ({
       image_url: o.image,
@@ -99,7 +100,7 @@ const ENDPOINTS: Endpoint[] = [
     key: 'wan3',
     id: 'alibaba/wan-3.0/image-to-video', // start_image_url + end_image_url
     label: 'Wan 3.0',
-    rate: 0.1, // $0.05 / 0.10 / 0.20 per second at 480 / 720 / 1080p
+    rates: { '480p': 0.05, '720p': 0.1, '1080p': 0.2 },
     seconds: (s) => s,
     input: (o) => ({
       start_image_url: o.image,
@@ -117,7 +118,7 @@ const ENDPOINTS: Endpoint[] = [
     key: 'veo31',
     id: 'fal-ai/veo3.1/first-last-frame-to-video', // first_frame_url + last_frame_url; 4s/6s/8s; 16:9 or 9:16 only
     label: 'Veo 3.1 (yardstick)',
-    rate: 0.2, // audio off
+    rates: { '720p': 0.2, '1080p': 0.2 }, // audio off
     seconds: (s) => (s <= 4 ? 4 : s <= 6 ? 6 : 8),
     input: (o) => ({
       first_frame_url: o.image,
@@ -146,7 +147,7 @@ const opt = (name: string): string | undefined => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-const valueFlags = new Set(['seconds', 'endpoints', 'resolution', 'prompt', 'max-spend', 'out']);
+const valueFlags = new Set(['seconds', 'endpoints', 'resolutions', 'prompt', 'max-spend', 'out']);
 const images: string[] = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]!;
@@ -160,15 +161,15 @@ for (let i = 0; i < argv.length; i++) {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const outDir = resolve(opt('out') ?? join(root, 'scripts', 'spike-out', stamp));
-const seconds = (opt('seconds') ?? '5,10').split(',').map(Number).filter((n) => n > 0);
-const resolution = opt('resolution') ?? '720p';
-const wanted = (opt('endpoints') ?? 'wan22,wan27,wan3').split(',');
+const seconds = (opt('seconds') ?? '5').split(',').map(Number).filter((n) => n > 0);
+const resolutions = (opt('resolutions') ?? '480p,720p').split(',');
+const wanted = (opt('endpoints') ?? 'wan22,wan3').split(',');
 const endpoints = wanted.map((k) => {
   const e = ENDPOINTS.find((x) => x.key === k);
   if (!e) die(`Unknown endpoint "${k}". Choose from: ${ENDPOINTS.map((x) => x.key).join(', ')}`);
   return e;
 });
-const maxSpend = Number(opt('max-spend') ?? '8');
+const maxSpend = Number(opt('max-spend') ?? '3');
 const expand = flag('expand');
 const go = flag('yes');
 const FAL_KEY = process.env.FAL_KEY ?? '';
@@ -191,24 +192,10 @@ interface Job {
   ep: Endpoint;
   requested: number;
   billedSeconds: number;
+  resolution: string;
   rate: number;
   estimate: number;
   name: string;
-}
-
-let rates: Record<string, number> = {};
-
-async function fetchLiveRates(): Promise<void> {
-  if (!FAL_KEY) return;
-  try {
-    const qs = endpoints.map((e) => `endpoint_id=${encodeURIComponent(e.id)}`).join('&');
-    const res = await fetch(`https://api.fal.ai/v1/models/pricing?${qs}`, { headers: { Authorization: `Key ${FAL_KEY}` } });
-    if (!res.ok) return;
-    const j = (await res.json()) as { prices?: Array<{ endpoint_id: string; unit_price: number; unit: string }> };
-    for (const p of j.prices ?? []) if (p.unit?.includes('second')) rates[p.endpoint_id] = p.unit_price;
-  } catch {
-    /* fall back to the built-in table */
-  }
 }
 
 function buildJobs(): Job[] {
@@ -217,9 +204,11 @@ function buildJobs(): Job[] {
   images.forEach((image, i) => {
     const prompt = oneBuiltIn ?? PROMPTS[i % PROMPTS.length]!;
     for (const ep of endpoints) {
-      for (const requested of seconds) {
+      for (const resolution of resolutions) {
+        const rate = ep.rates[resolution];
+        if (rate === undefined) continue; // this endpoint doesn't do that size
+        for (const requested of seconds) {
         const billedSeconds = ep.seconds(requested);
-        const rate = rates[ep.id] ?? ep.rate;
         const n = jobs.length + 1;
         jobs.push({
           n,
@@ -229,10 +218,12 @@ function buildJobs(): Job[] {
           ep,
           requested,
           billedSeconds,
+          resolution,
           rate,
           estimate: rate * billedSeconds,
-          name: `${String(n).padStart(2, '0')}-${basename(image, extname(image))}-${ep.key}-${billedSeconds}s`,
+          name: `${String(n).padStart(2, '0')}-${basename(image, extname(image))}-${ep.key}-${resolution}-${billedSeconds}s`,
         });
+        }
       }
     }
   });
@@ -282,7 +273,7 @@ async function runJob(job: Job, dir: string): Promise<Outcome> {
       prompt: job.prompt,
       negative: NEGATIVE,
       seconds: job.billedSeconds,
-      resolution,
+      resolution: job.resolution,
       expand,
     });
     const sub = (await (await falFetch(`https://queue.fal.run/${job.ep.id}`, { method: 'POST', body: JSON.stringify(input) })).json()) as {
@@ -424,18 +415,18 @@ function verdict(m: Metrics): string {
 }
 
 function table(outcomes: Outcome[]): string {
-  const rows = [['#', 'endpoint', 'picture', 'sec', 'wait s', 'est $', 'seam x', 'colour', 'motion', 'verdict']];
+  const rows = [['#', 'endpoint', 'picture', 'size', 'sec', 'wait s', 'est $', 'seam x', 'colour', 'motion', 'verdict']];
   for (const o of outcomes) {
     const j = o.job;
     if (!o.ok || !o.metrics) {
-      rows.push([String(j.n), j.ep.label, j.imageName, String(j.billedSeconds), f1(o.totalSeconds), '-', '-', '-', '-', `FAILED: ${(o.error ?? '').slice(0, 70)}`]);
+      rows.push([String(j.n), j.ep.label, j.imageName, j.resolution, String(j.billedSeconds), f1(o.totalSeconds), '-', '-', '-', '-', `FAILED: ${(o.error ?? '').slice(0, 70)}`]);
       continue;
     }
     const m = o.metrics;
-    rows.push([String(j.n), j.ep.label, j.imageName, String(j.billedSeconds), f1(o.totalSeconds), money(o.cost ?? 0), f1(m.seamRatio), f1(m.endColourDrift), f1(m.motion), verdict(m)]);
+    rows.push([String(j.n), j.ep.label, j.imageName, j.resolution, String(j.billedSeconds), f1(o.totalSeconds), money(o.cost ?? 0), f1(m.seamRatio), f1(m.endColourDrift), f1(m.motion), verdict(m)]);
     if (o.fixedMetrics) {
       const fm = o.fixedMetrics;
-      rows.push(['', '  + crossfade', '', '', '', '', f1(fm.seamRatio), f1(fm.endColourDrift), f1(fm.motion), verdict(fm)]);
+      rows.push(['', '  + crossfade', '', '', '', '', '', f1(fm.seamRatio), f1(fm.endColourDrift), f1(fm.motion), verdict(fm)]);
     }
   }
   const w = rows[0]!.map((_, c) => Math.max(...rows.map((r) => (r[c] ?? '').length)));
@@ -461,11 +452,11 @@ function summary(outcomes: Outcome[]): string {
 function html(outcomes: Outcome[]): string {
   const cell = (o: Outcome) => {
     const j = o.job;
-    if (!o.ok || !o.file) return `<div class="c bad"><b>${j.ep.label} ${j.billedSeconds}s</b><br>FAILED: ${(o.error ?? '').replace(/</g, '&lt;')}</div>`;
+    if (!o.ok || !o.file) return `<div class="c bad"><b>${j.ep.label} ${j.resolution} ${j.billedSeconds}s</b><br>FAILED: ${(o.error ?? '').replace(/</g, '&lt;')}</div>`;
     const m = o.metrics!;
     const vid = (f: string, tag: string) =>
       `<figure><video src="${basename(f)}" loop muted autoplay playsinline></video><figcaption>${tag}</figcaption></figure>`;
-    return `<div class="c"><b>${j.ep.label} · ${j.imageName} · ${j.billedSeconds}s</b>
+    return `<div class="c"><b>${j.ep.label} · ${j.resolution} · ${j.imageName} · ${j.billedSeconds}s</b>
       <div class="pair">${vid(o.file, 'as generated')}${o.fixedFile ? vid(o.fixedFile, 'crossfaded') : ''}</div>
       <small>seam x${f1(m.seamRatio)} · colour ${f1(m.endColourDrift)} · motion ${f1(m.motion)} · ${f1(o.totalSeconds)}s wait · ${money(o.cost ?? 0)}<br>${verdict(m)}<br><i>${j.prompt.slice(0, 90)}…</i></small></div>`;
   };
@@ -495,12 +486,11 @@ if (flag('analyze')) {
   process.exit(0);
 }
 
-await fetchLiveRates();
 const jobs = buildJobs();
 const estimate = jobs.reduce((s, j) => s + j.estimate, 0);
 
-console.log(`\nPlan: ${jobs.length} clips from ${images.length} picture(s) at ${resolution}\n`);
-for (const j of jobs) console.log(`  ${String(j.n).padStart(2)}  ${j.ep.label.padEnd(20)} ${j.imageName.padEnd(18)} ${String(j.billedSeconds).padStart(2)}s   ~${money(j.estimate)}  (${money(j.rate)}/s${rates[j.ep.id] ? ', live price' : ', built-in price'})`);
+console.log(`\nPlan: ${jobs.length} clips from ${images.length} picture(s)\n`);
+for (const j of jobs) console.log(`  ${String(j.n).padStart(2)}  ${j.ep.label.padEnd(20)} ${j.imageName.padEnd(18)} ${j.resolution.padStart(5)} ${String(j.billedSeconds).padStart(2)}s   ~${money(j.estimate)}  (${money(j.rate)}/s)`);
 console.log(`\nEstimated spend: ${money(estimate)} (cap ${money(maxSpend)})`);
 console.log(`Prompts: ${opt('prompt') ? 'yours' : 'built-in loop-safe prompts'}; start frame = end frame = the picture; prompt expansion ${expand ? 'on' : 'off'}.`);
 
