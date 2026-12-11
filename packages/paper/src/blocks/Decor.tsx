@@ -95,20 +95,3 @@ export function Crest({ className = '', style }: { className?: string; style?: C
     </svg>
   );
 }
-
-/** Text that follows a curve, stretched to fill it exactly (for the swooping sub-headline). */
-export function CurvedText({ text, path, length, size = 90, className = '', style, viewBox }: { text: string; path: string; length: number; size?: number; className?: string; style?: CSSProperties; viewBox: string }) {
-  const id = `curve-${path.length}-${length}`;
-  return (
-    <svg className={`dp-curved ${className}`} style={style} viewBox={viewBox} aria-label={text}>
-      <defs>
-        <path id={id} d={path} />
-      </defs>
-      <text textAnchor="middle" style={{ fontSize: size }}>
-        <textPath href={`#${id}`} startOffset="50%" textLength={length} lengthAdjust="spacingAndGlyphs">
-          {text}
-        </textPath>
-      </text>
-    </svg>
-  );
-}

@@ -51,6 +51,16 @@ describe('validateState', () => {
     expect(withPages(many).pages).toHaveLength(MAX_PAGES);
   });
 
+  it('drops saved pages and rotation entries for a removed template', () => {
+    const s = withPages([page({ id: 'bl', layoutId: 'blackletter' }), page()], {
+      showing: { pageId: 'bl', since: 1 },
+      rotate: { enabled: true, minutes: 5, order: 'in-order', pageIds: ['bl', 'a'] },
+    });
+    expect(s.pages.map((p) => p.id)).toEqual(['a']);
+    expect(s.showing.pageId).toBe('a');
+    expect(s.rotate.pageIds).toEqual(['a']);
+  });
+
   it('falls back to the starter pages when none survive', () => {
     expect(withPages([page({ layoutId: 'gone' })]).pages).toEqual(defaultState(LAYOUTS).pages);
   });
@@ -113,6 +123,12 @@ describe('migration from the one-page-per-template state', () => {
 
   it('falls back to the first template when the old id is unknown', () => {
     expect(validateState({ layoutId: 'gone' }, LAYOUTS).showing.pageId).toBe(LAYOUTS[0]!.id);
+  });
+
+  it('drops the removed Blackletter template without a crash', () => {
+    const s = validateState({ layoutId: 'blackletter', frameVideos: { blackletter: { photo: 'a.mp4' } }, text: { blackletter: { headline: 'x' } } }, LAYOUTS);
+    expect(s.pages.map((p) => p.layoutId)).toEqual([LAYOUTS[0]!.id]);
+    expect(s.showing.pageId).toBe(LAYOUTS[0]!.id);
   });
 });
 

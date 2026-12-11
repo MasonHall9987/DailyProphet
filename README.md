@@ -12,8 +12,8 @@ looping videos. Changed from a phone or laptop on the home Wi-Fi.
 The control page (the tablet's address on the home Wi-Fi) is mobile-first, with three views switched by the
 URL hash, so the phone's Back button works: `#/` **Your pages**, `#/page/<id>` the page editor, `#/settings`.
 
-- **Saved pages.** A page is a template (Front Page, Breaking News, Wanted Poster, Feature Story, Blackletter
-  Edition) plus its video picks and its words, with a name. Mom can add, edit, duplicate, delete and show as many
+- **Saved pages.** A page is a template (Front Page, Breaking News, Wanted Poster, Feature Story)
+  plus its video picks and its words, with a name. Mom can add, edit, duplicate, delete and show as many
   as she likes (up to 50). A fresh tablet starts with one page per template. **Show on tablet** puts a page on
   the screen now; **Save** only saves. A page's template is fixed: to try another template, start a new page.
 - **Videos tagged to templates.** Each video can belong to one or more templates; a video with no tags is for
@@ -30,7 +30,7 @@ URL hash, so the phone's Back button works: `#/` **Your pages**, `#/page/<id>` t
 ### Preset videos per template
 
 Preset clips live in `apps/web/public/media/`. A clip directly in `media/` is for every template; a clip in
-`media/<template-id>/` (`front-page`, `breaking-news`, `wanted-poster`, `feature-story`, `blackletter`) is tagged
+`media/<template-id>/` (`front-page`, `breaking-news`, `wanted-poster`, `feature-story`) is tagged
 for that template. Only that one level of folders is used. Presets can't be deleted or re-tagged from the control
 page.
 

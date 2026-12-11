@@ -8,8 +8,6 @@
 .dp-vertical { writing-mode: vertical-rl; text-orientation: mixed; font-family: 'Ultra', serif; overflow: hidden; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
 .dp-hand { color: #1b140c; display: block; }
 .dp-crest { color: #1b140c; display: block; }
-.dp-curved { overflow: visible; display: block; }
-.dp-curved text { font-family: 'UnifrakturMaguntia', serif; fill: #1b140c; font-size: 90px; }
 
 .dp-ad { border: 4px double #1b140c; padding: 16px 20px; text-align: center; overflow: hidden; background: rgba(255,248,225,0.18); }
 .dp-ad-title { font-size: 44px; line-height: 1.25; padding-top: 0.2em; }
@@ -26,9 +24,6 @@
 .dp-mast-wood .dp-mast-name, .dp-mast-stark .dp-mast-name { width: 940px; height: 190px; margin: 28px 0 0 170px; display: flex; align-items: center; justify-content: center; }
 .dp-mast-tag { font-size: 18px; letter-spacing: 0.06em; line-height: 1.5; margin: 0 0 0 170px; width: 940px; white-space: nowrap; overflow: hidden; }
 .dp-mast-stark .dp-mast-the { font-size: 48px; }
-.dp-mast-black { height: 100%; }
-.dp-mast-black .dp-mast-name { width: 1040px; height: 200px; margin: 0 auto; display: flex; align-items: center; justify-content: center; line-height: 1; white-space: nowrap; }
-.dp-mast-flourish { position: absolute; left: 20px; right: 20px; top: 6px; bottom: 6px; border-top: 4px double #1b140c; border-bottom: 4px double #1b140c; opacity: 0.8; }
 
 /* ---------- Stark newsprint (layout 2): near-white, cool grey, light creases ---------- */
 .dp-paper.dp-stark { background-color: #f6f4ee; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='1920'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.008 0.006' numOctaves='4' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.28  0 0 0 0 0.22  0 0 0 0.55 -0.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.5' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.2  0 0 0 0 0.2  0 0 0 0 0.2  0 0 0 0.5 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); background-size: 1200px 1920px, 400px 400px; }
